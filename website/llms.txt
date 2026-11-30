@@ -14,21 +14,21 @@ RunLocal targets Android 12 (API 31) or later on ARM64. Model weights download s
 
 ## Model support
 
-- Chat supports compatible .litertlm exports through LiteRT-LM. The catalog includes Qwen3 0.6B and LFM3 1.7B. Rc10 adds CPU support for compatible single-file instruct GGUF exports through llama.cpp, including Qwen2.5 0.5B.
+- Chat supports compatible .litertlm exports through LiteRT-LM and single-file instruct GGUF exports through llama.cpp on CPU. In rc14 or later, select the experimental Qwen3 0.6B Thinking export (347 MB) and tap Show reasoning on a short reply.
 - Images use complete Stable Diffusion 1.x or experimental SDXL Base checkpoints on CPU. MOSS Image SFT has an experimental setup flow with a matching base and LoRA.
-- Text-to-speech uses Android's offline voices or downloaded Woof, Kitten TTS 2 Pico, BlueV3 Noa, and Kokoro models. Rc10 bundles a Piper adapter that needs a compatible catalog recipe.
-- Transcription uses Android's offline recognizer for microphone dictation. Rc10 lists Whisper Tiny English and Zipformer Small English for mono 16-bit PCM WAV files up to two minutes.
+- Text-to-speech uses Android's offline voices or downloaded Woof, Kitten TTS 2 Pico, BlueV3 Noa, and Kokoro models. The bundled Piper adapter requires a compatible catalog recipe.
+- Chat offers recording and mono 16-bit PCM WAV imports up to two minutes with an installed transcription model such as Whisper Tiny English or Zipformer Small English. Android's offline recognizer provides separate microphone dictation.
 - OCR supports Cactus Mirage for printed Latin-script text on ARM64 and Tesseract LSTM packs for English and Hindi.
 - Compatibility depends on the exact export and bundled adapter. Arbitrary ONNX graphs, .task files, general Cactus bundles, and video models require additional support.
 
 ## Setup and updates
 
-1. Install the signed APK over an existing installation to preserve app data. Android checks signing continuity and asks the user to approve installation.
-2. On rc10, open Models > Add model to browse by task and check download and memory estimates. Refresh catalog checks GitHub for new compatible listings. Supported Hugging Face links and file imports are under Other ways to add a model.
-3. Select the installed chat, voice, or image model in Chat. The plus menu opens OCR and WAV transcription. Local inference is available offline after setup.
-4. In rc8 or later, open Chat > history > App updates. Opt in to Include release candidates (experimental) to see newer published candidates. Earlier versions require one manual update to rc8 or later.
+1. Install the signed APK over an existing installation to preserve app data. Android checks signing continuity and may ask the user to approve installation.
+2. Open Models > Add model to browse by task and check download and memory estimates. Refresh catalog checks GitHub for new compatible listings. Supported Hugging Face links and file imports are under Other ways to add a model.
+3. Select an installed text, voice, image, OCR, or transcription model at the top of Chat. OCR offers image import and camera capture. Local inference is available offline after setup.
+4. From rc13 or later, open Chat > history > App updates and check for a new version. Opt in to Include release candidates (experimental) for previews. Use Download and install inside RunLocal. Older versions need one manual update to enable in-app downloads.
 
-RunLocal uses the network for requested model downloads, catalog refreshes, and optional GitHub release checks. Chats, prompts, generated images, and model files stay local unless the user deliberately shares or exports them. RunLocal has no account, analytics SDK, cloud inference, or network speech fallback.
+RunLocal uses the network for requested model and app downloads, catalog refreshes, and optional GitHub release checks. Chats, prompts, generated images, and model files stay local unless the user deliberately shares or exports them. RunLocal has no account, analytics SDK, cloud inference, or network speech fallback.
 
 ## Source and licenses
 
