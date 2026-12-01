@@ -2,9 +2,11 @@
 
 #if defined(RUNLOCAL_MIRAGE)
 #include "cactus.h"
+#include <algorithm>
 #include <cstring>
 #include <fstream>
 #include <mutex>
+#include <thread>
 #include <vector>
 #endif
 
@@ -39,7 +41,7 @@ bool load(JNIEnv* env, jstring model) {
     if (!input.read(reinterpret_cast<char*>(data.data()), data.size())) return false;
     if (input.peek() != std::ifstream::traits_type::eof()) return false;
     weights.swap(data);
-    cactus_set_threads(2);
+    cactus_set_threads(std::clamp(static_cast<int>(std::thread::hardware_concurrency()), 2, 4));
     loaded = cactus_load(weights.data(), weights.size()) >= 0 && (cactus_models() & CACTUS_VISION);
     return loaded;
 }

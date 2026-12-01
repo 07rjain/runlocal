@@ -1,5 +1,7 @@
 -keep class com.google.ai.edge.litertlm.** { *; }
--keep class ai.onnxruntime.** { *; }
+-keep class app.pocket.local.LocalOrtNative { *; }
+-keep class app.pocket.local.LocalOrtTensor { *; }
+-keep class app.pocket.local.WoofNative { *; }
 -keep class app.pocket.local.LlamaNative { *; }
 -keep interface app.pocket.local.LlamaTextListener { *; }
 -keep class com.k2fsa.sherpa.onnx.** { *; }
@@ -9,10 +11,6 @@
 -keep class app.pocket.local.SpeechModelFile { *; }
 -keep class app.pocket.local.SpeechVoice { *; }
 -keep class app.pocket.local.BlueG2p { *; }
--keep class app.pocket.local.BluePronunciation { *; }
--keep class app.pocket.local.BlueGraph { *; }
--keep class app.pocket.local.BlueInput { *; }
--keep class app.pocket.local.BlueOutput { *; }
 -keep class app.pocket.local.NativeDiffusion { *; }
 -keep class app.pocket.local.MirageNative { *; }
 -keep interface app.pocket.local.NativeProgressListener { *; }
@@ -31,5 +29,5 @@
 -keep enum app.pocket.local.ModelRole { *; }
 
 -keep class app.pocket.local.GenerationMetrics { *; }
-# Python calls this Java cancellation method through Chaquopy's reflection bridge.
+# Native Woof JNI calls isCancelled() on SpeechCancellation.
 -keep class app.pocket.local.SpeechCancellation { public *; }

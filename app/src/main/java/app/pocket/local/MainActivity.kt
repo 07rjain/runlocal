@@ -56,13 +56,37 @@ class MainActivity : Activity() {
     private var pendingExport: String? = null
     private val uiHandler = Handler(Looper.getMainLooper())
     private val imageUpdates = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) { refreshBackgroundWork() }
+        override fun onReceive(context: Context?, intent: Intent?) {
+            refreshBackgroundWork()
+            scheduleHealthCheckIfActive()
+        }
     }
     private val imageHealthCheck = object : Runnable {
         override fun run() {
             recoverImageJob(); recoverModelSetup(); refreshBackgroundWork()
-            uiHandler.postDelayed(this, 2000)
+            if (isBackgroundWorkActive()) uiHandler.postDelayed(this, 2000)
         }
+    }
+    private val imageCache = object : android.util.LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
+    }
+    private fun isBackgroundWorkActive() =
+        imageStore.running() || imageStore.setupRunning() || pendingCatalogSetup != null
+    private fun scheduleHealthCheckIfActive() {
+        uiHandler.removeCallbacks(imageHealthCheck)
+        if (!destroyed && isBackgroundWorkActive()) uiHandler.postDelayed(imageHealthCheck, 2000)
+    }
+    private fun cachedChatBitmap(path: String): Bitmap? {
+        imageCache.get(path)?.takeIf { !it.isRecycled }?.let { return it }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val maxPx = resources.displayMetrics.widthPixels.coerceIn(512, 1024)
+        var sample = 1
+        while (bounds.outWidth / sample > maxPx || bounds.outHeight / sample > maxPx) sample *= 2
+        val decoded = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        imageCache.put(path, decoded)
+        return decoded
     }
     private lateinit var root: LinearLayout
     private lateinit var body: LinearLayout
@@ -582,7 +606,7 @@ class MainActivity : Activity() {
         add(panel, button("About & device", false) {
             dialog.dismiss()
             val info = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-            notice("RunLocal ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage\n\nModels download from Hugging Face. Conversations and inference stay on this phone.\n\nText: LiteRT-LM with CPU/GPU choice. Images: SD 1.x; MOSS experimental. Speech: Android offline voices and supported downloaded models, starting with Underdog Woof (non-commercial license). Video and arbitrary speech model formats are not supported.")
+            notice("RunLocal ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage\n\nModels download from Hugging Face. Conversations and inference stay on this phone.\n\nText: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: native Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI GPU). OCR: Cactus Mirage and Tesseract.")
         }, top = 12)
         dialog.setContentView(panel)
         dialog.window?.apply { setBackgroundDrawableResource(android.R.color.transparent); setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1); setGravity(Gravity.START); addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setDimAmount(.35f) }
@@ -590,30 +614,47 @@ class MainActivity : Activity() {
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1)
     }
 
-    private fun selectedProcessor(): ProcessingBackend = ProcessingBackend.fromPreference(
-        getSharedPreferences("processing", MODE_PRIVATE).getString(chat.model, null))
+    private fun processorSupport(modelKey: String = chat.model): ProcessorSupport {
+        val isGguf = modelKey.startsWith("text:") && store.models().any { "text:${it.id}" == modelKey && it.file.extension.equals("gguf", ignoreCase = true) }
+        val speechBackend = when {
+            modelKey.startsWith("speech:") -> {
+                val id = modelKey.removePrefix("speech:").substringBefore(':')
+                speechModels.recipes().firstOrNull { it.id == id }?.backend
+            }
+            else -> null
+        }
+        return processorSupportFor(modelKey, isGguf, speechBackend)
+    }
 
-    private fun showProcessorPicker() {
-        if (store.models().any { "text:${it.id}" == chat.model && it.file.extension == "gguf" }) {
-            notice("CPU processing", "This GGUF model runs on CPU through llama.cpp.")
+    private fun selectedProcessor(modelKey: String = chat.model): ProcessingBackend =
+        readProcessorPreference(this, modelKey, processorSupport(modelKey))
+
+    private fun showProcessorPicker(targetKey: String = chat.model, targetTitle: String = chat.modelLabel) {
+        val support = processorSupport(targetKey)
+        if (!support.supportsGpu) {
+            notice("CPU processing", support.cpuOnlyReason)
             return
         }
         if (busy || imageStore.running()) { toast("Wait for the current operation to finish before changing processors."); return }
-        val modelKey = chat.model
-        val selected = selectedProcessor()
-        AlertDialog.Builder(this).setTitle("Text processing")
-            .setSingleChoiceItems(arrayOf("CPU only", "Use GPU"), ProcessingBackend.entries.indexOf(selected)) { dialog, index ->
+        val selected = selectedProcessor(targetKey)
+        val title = if (targetTitle.isNotBlank()) "Processor · $targetTitle" else "Processor"
+        AlertDialog.Builder(this).setTitle(title)
+            .setSingleChoiceItems(arrayOf("CPU only", "Use GPU (${support.gpuEngine})"), ProcessingBackend.entries.indexOf(selected)) { dialog, index ->
                 val backend = ProcessingBackend.entries[index]
-                getSharedPreferences("processing", MODE_PRIVATE).edit().putString(modelKey, backend.name).apply()
+                writeProcessorPreference(this, targetKey, backend)
                 saveDraft()
                 dialog.dismiss()
-                // Dispose on the same worker as decoding. Backend switch always gets a new engine.
-                worker.execute { runCatching { engine.close() } }
+                if (targetKey.startsWith("text:")) {
+                    // Dispose on the same worker as decoding. Backend switch always gets a new engine.
+                    worker.execute { runCatching { engine.close() } }
+                } else if (targetKey.startsWith("speech:")) {
+                    stopSpeech()
+                }
                 render()
-                toast("${backend.title} selected for this model. Applies to the next message.")
+                toast("${backend.title} selected for this model. Applies to the next run.")
             }
             .setNeutralButton("About processors") { _, _ ->
-                notice("CPU and GPU", "CPU only requests the CPU backend. Use GPU requests local GPU acceleration; support and speed depend on the model and phone’s graphics driver. If GPU fails, select CPU only and retry. RunLocal never silently changes your choice.\n\nThis setting applies to text models. Image generation currently uses the CPU. Both options run locally without cloud inference.")
+                notice("CPU and GPU", "CPU only runs on your phone’s CPU cores. Use GPU requests ${support.gpuEngine}; support and speed depend on the model and phone driver. If GPU fails, select CPU only and retry. RunLocal never silently switches processors.\n\nThis setting is saved individually for each model. Both options run entirely offline.")
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -628,11 +669,12 @@ class MainActivity : Activity() {
         add(model, text(chat.modelLabel.ifBlank { "Choose a model" } + "  ▾", 16f, ink, true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         })
+        val processor = selectedProcessor()
         val subtitle = when {
-            recognition != null -> "${recognition.kind.title} · On device"
-            isSpeech -> "Text to speech · ${voiceSelection?.second?.name ?: "Voice unavailable"}"
-            isImage -> "Image generation · CPU"
-            chat.model.isNotBlank() -> "Text chat · ${selectedProcessor().title}"
+            recognition != null -> "${recognition.kind.title} · ${processor.title}"
+            isSpeech -> "Text to speech · ${voiceSelection?.second?.name ?: "Voice unavailable"} · ${processor.title}"
+            isImage -> "Image generation · ${processor.title}"
+            chat.model.isNotBlank() -> "Text chat · ${processor.title}"
             else -> "On-device models"
         }
         add(model, text(subtitle, 11f, muted), top = 2)
@@ -728,7 +770,7 @@ class MainActivity : Activity() {
             if (message.image.isNotBlank()) {
                 val file = File(message.image)
                 if (file.isFile) {
-                    BitmapFactory.decodeFile(file.path)?.let { bitmap -> add(box, ImageView(this).apply {
+                    cachedChatBitmap(file.path)?.let { bitmap -> add(box, ImageView(this).apply {
                         setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "Image generated locally"
                     }, top = 10) }
                     add(box, button("Save image", false) {
@@ -854,6 +896,12 @@ class MainActivity : Activity() {
             }
         }
         add(composer, controls)
+        if (!active && installed && processorSupport().supportsGpu) {
+            add(composer, text("Processor: ${selectedProcessor().title}  ·  Tap to switch", 12f, green, true).apply {
+                gravity = Gravity.CENTER; minHeight = dp(40); setPadding(dp(8), dp(6), dp(8), dp(4))
+                clickable(this, Color.TRANSPARENT, 12) { showProcessorPicker() }
+            }, top = 4)
+        }
         root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(6), dp(14), dp(8)) })
     }
 
@@ -948,7 +996,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (destroyed || activeChatMedia !== media) return@runOnUiThread
                 if (result.isFailure) { completeChatRecognition(result.map { "" }); return@runOnUiThread }
-                recognitionClient.start(media.token, media.model, uri, recordingInput)
+                recognitionClient.start(media.token, media.model, uri, recordingInput, selectedProcessor(media.model))
             }
         }
     }
@@ -1012,7 +1060,7 @@ class MainActivity : Activity() {
             })
         }
         if (isImage) actions.add("Image options" to { imageOptions() })
-        else if (chat.model.startsWith("text:")) actions.add("CPU / GPU processing" to { showProcessorPicker() })
+        if (chat.model.isNotBlank()) actions.add("CPU / GPU processing (${selectedProcessor().title})" to { showProcessorPicker() })
         if (chat.model.startsWith("speech:")) {
             actions.add("Change voice" to { showModelPicker() })
         } else {
@@ -1027,11 +1075,17 @@ class MainActivity : Activity() {
     @Suppress("DEPRECATION")
     private fun openOcr(targetChat: String? = null, download: Boolean = false, recipeId: String? = null,
                         input: RecognitionInput? = null) {
+        val modelKey = if (recipeId == null) RecognitionMode.MIRAGE_KEY else {
+            val task = speechModels.recipes().firstOrNull { it.id == recipeId }
+                ?.let { RecipeAdapter.forBackend(it.backend)?.task }
+            RecognitionMode.fromTask(task)?.modelKey(recipeId) ?: RecognitionMode.MIRAGE_KEY
+        }
         startActivityForResult(Intent(this, OcrActivity::class.java).apply {
             if (targetChat != null) putExtra(OcrActivity.CHAT_ID, targetChat)
             if (download) putExtra(OcrActivity.START_DOWNLOAD, true)
             if (recipeId != null) putExtra(OcrActivity.RECIPE_ID, recipeId)
             if (input != null) putExtra(OcrActivity.INPUT, input.name)
+            putExtra(OcrActivity.BACKEND, selectedProcessor(modelKey).name)
         }, OcrActivity.REQUEST)
     }
 
@@ -1191,7 +1245,7 @@ class MainActivity : Activity() {
                 prefs.getString("steps_$family", if (family == "moss") "50" else "20").orEmpty().toInt(),
                 java.security.SecureRandom().nextInt(Int.MAX_VALUE).toLong(), prefs.getString("cfg_$family", if (family == "moss") "3.0" else "7.0").orEmpty().toFloat(),
                 prefs.getString("loraScale", "1.0").orEmpty().toFloat(), if (input.isEmpty()) 1f else .65f, input,
-                family, chat.imageAssets, chat.trigger)
+                family, chat.imageAssets, chat.trigger, selectedProcessor())
             request.put("userPrompt", prompt)
             beginImageGeneration(request)
         }.onFailure { notice("Could not start image", it.message ?: "Check your selected model files.") }
@@ -1205,7 +1259,7 @@ class MainActivity : Activity() {
         val terminal = job.optString("state") in listOf("complete", "error", "cancelled", "interrupted")
         if (activated || token != lastJobToken) saveDraft()
         var completed = false
-        if (token != lastJobToken && terminal && job.optString("state") in listOf("complete", "error", "cancelled", "interrupted") && job.optString("chatId").isNotBlank()) {
+        if (token != lastJobToken && terminal && job.optString("chatId").isNotBlank()) {
             val success = job.optString("state") == "complete" && File(job.optString("output")).isFile
             completed = chats.finish(job.optString("chatId"), job.optString("replyId"),
                 if (success) "Generated on this device." else job.optString("message", "Image generation stopped."),
@@ -1744,34 +1798,42 @@ class MainActivity : Activity() {
     }
 
     private fun manageLibraryEntry(entry: LibraryEntry) {
+        val processorLabel = "CPU / GPU processing (${selectedProcessor(entry.key).title})"
         val recognition = RecognitionMode.fromModel(entry.key)
-        if (recognition != null && entry.key != RecognitionMode.MIRAGE_KEY) {
-            showSpeechModelDetails(speechModels.find(entry.key.removePrefix(recognition.prefix)))
-            return
-        }
-        val actions = when (entry.kind) {
-            LibraryKind.VOICE -> arrayOf("Model & license", "Use in Chat", "Remove model")
-            LibraryKind.OCR -> arrayOf("Model & license", "Use in Chat", "Manage download")
-            LibraryKind.TEXT -> arrayOf("Model details", "Use in Chat", "Remove model")
-            LibraryKind.IMAGE -> arrayOf("Model details", "Use in Chat", "Remove model files…")
-            LibraryKind.TRANSCRIPTION -> return
+        val actions = when {
+            recognition != null && entry.key != RecognitionMode.MIRAGE_KEY ->
+                arrayOf("Model & license", processorLabel, "Use in Chat", "Remove model")
+            entry.kind == LibraryKind.VOICE ->
+                arrayOf("Model & license", processorLabel, "Use in Chat", "Remove model")
+            entry.kind == LibraryKind.OCR ->
+                arrayOf("Model & license", processorLabel, "Use in Chat", "Manage download")
+            entry.kind == LibraryKind.TEXT ->
+                arrayOf("Model details", processorLabel, "Use in Chat", "Remove model")
+            entry.kind == LibraryKind.IMAGE ->
+                arrayOf("Model details", processorLabel, "Use in Chat", "Remove model files…")
+            else -> return
         }
         AlertDialog.Builder(this).setTitle(entry.title).setItems(actions) { _, index ->
             when (index) {
-                0 -> when (entry.kind) {
-                    LibraryKind.VOICE -> showSpeechModelDetails(speechModels.find(entry.key.removePrefix("speech:")))
-                    LibraryKind.TEXT -> notice(entry.title, "Text chat · ${size(entry.bytes)}\nStored privately in RunLocal. Choose CPU or GPU from Chat's message tools.")
-                    LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
-                    LibraryKind.OCR -> openUrl(MirageModel.modelUrl)
-                    LibraryKind.TRANSCRIPTION -> Unit
+                0 -> when {
+                    recognition != null && entry.key != RecognitionMode.MIRAGE_KEY ->
+                        showSpeechModelDetails(speechModels.find(entry.key.removePrefix(recognition.prefix)))
+                    entry.kind == LibraryKind.VOICE -> showSpeechModelDetails(speechModels.find(entry.key.removePrefix("speech:")))
+                    entry.kind == LibraryKind.TEXT -> notice(entry.title, "Text chat · ${size(entry.bytes)}\nProcessor: ${selectedProcessor(entry.key).title}\nStored privately in RunLocal.")
+                    entry.kind == LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
+                    entry.kind == LibraryKind.OCR -> openUrl(MirageModel.modelUrl)
+                    else -> Unit
                 }
-                1 -> useLibraryEntry(entry)
-                2 -> when (entry.kind) {
-                    LibraryKind.TEXT -> store.models().firstOrNull { "text:${it.id}" == entry.key }?.let { deleteModel(it) }
-                    LibraryKind.VOICE -> removeSpeechModel(speechModels.find(entry.key.removePrefix("speech:")))
-                    LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
-                    LibraryKind.OCR -> openOcr()
-                    LibraryKind.TRANSCRIPTION -> Unit
+                1 -> showProcessorPicker(entry.key, entry.title)
+                2 -> useLibraryEntry(entry)
+                3 -> when {
+                    recognition != null && entry.key != RecognitionMode.MIRAGE_KEY ->
+                        removeSpeechModel(speechModels.find(entry.key.removePrefix(recognition.prefix)))
+                    entry.kind == LibraryKind.TEXT -> store.models().firstOrNull { "text:${it.id}" == entry.key }?.let { deleteModel(it) }
+                    entry.kind == LibraryKind.VOICE -> removeSpeechModel(speechModels.find(entry.key.removePrefix("speech:")))
+                    entry.kind == LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
+                    entry.kind == LibraryKind.OCR -> openOcr()
+                    else -> Unit
                 }
             }
         }.setNegativeButton("Close", null).show()
@@ -2068,6 +2130,7 @@ class MainActivity : Activity() {
                         request.put("chatId", targetChat).put("replyId", appendTurn(request.optString("userPrompt", request.getString("prompt")), targetChat)).put("modelLabel", chats.get(targetChat)?.modelLabel.orEmpty())
                         imageStore.writeJob(request.put("state", "queued").put("startedAt", System.currentTimeMillis()).put("message", "Starting local image generation…"))
                         startForegroundService(Intent(this, ImageGenerationService::class.java))
+                        scheduleHealthCheckIfActive()
                     }.onFailure {
                         imageStore.writeJob(request.put("state", "error").put("message", it.message ?: "Android could not start the image worker."))
                     }
@@ -2121,6 +2184,7 @@ class MainActivity : Activity() {
                 intent.putExtra(ModelDownloadService.CATALOG_PLAN, plan.toJson())
             }
             startForegroundService(intent)
+            scheduleHealthCheckIfActive()
             if (model != null) {
                 pendingCatalogSetup = setup.optString("id") to SystemClock.elapsedRealtime()
                 refreshCatalogEntry?.invoke()
@@ -2161,7 +2225,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveChat() { runCatching { chats.save(chat) }.onFailure { toast("Could not save conversation. Check available storage.") } }
-    private fun size(bytes: Long): String = if (bytes >= 1024L * 1024 * 1024) String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024)) else "${bytes / (1024 * 1024)} MB"
+    private fun size(bytes: Long): String = formatStorageSize(bytes)
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_LONG).show() }
     private fun notice(title: String, message: String) { if (!destroyed) AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("Got it", null).show() }
     private fun openUrl(url: String) { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { toast("No browser is available on this device.") } }
@@ -2314,7 +2378,7 @@ class MainActivity : Activity() {
             val release = runCatching { engine.close() }
             runOnUiThread {
                 if (destroyed || ticket != speechLaunch) return@runOnUiThread
-                release.onSuccess { speechClient.speak(spec, voice, value) }.onFailure { error ->
+                release.onSuccess { speechClient.speak(spec, voice, value, selectedProcessor("speech:${spec.id}")) }.onFailure { error ->
                     speechActive = false
                     val message = "Could not release the text model: ${error.message}"
                     speechState = "error"; updateSpeechStatus(message)
@@ -2434,7 +2498,8 @@ class MainActivity : Activity() {
             uiHandler.post(generationHeartbeat)
         }
         uiHandler.removeCallbacks(imageHealthCheck)
-        uiHandler.post(imageHealthCheck)
+        refreshBackgroundWork()
+        scheduleHealthCheckIfActive()
     }
 
     override fun onPause() {
@@ -2450,7 +2515,7 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         uiHandler.removeCallbacks(generationHeartbeat)
-        destroyed = true; modelSheet?.dismiss(); updateWorker.shutdownNow(); recognizer?.destroy(); tts?.shutdown()
+        destroyed = true; modelSheet?.dismiss(); imageCache.evictAll(); updateWorker.shutdownNow(); recognizer?.destroy(); tts?.shutdown()
         appUpdater.close()
         cancelChatRecognition()
         if (isFinishing) discardChatPhoto(pendingChatMedia)
@@ -2472,7 +2537,6 @@ class MainActivity : Activity() {
                 "chat" -> { c.drawRoundRect(3f, 4f, 21f, 18f, 4f, 4f, paint); path(7f, 18f, 7f, 22f, 12f, 18f); path(8f, 9f, 16f, 9f); path(8f, 13f, 13f, 13f) }
                 "voice" -> { c.drawRoundRect(9f, 2f, 15f, 15f, 3f, 3f, paint); val p = Path(); p.addArc(5f, 5f, 19f, 19f, 0f, 180f); c.drawPath(p, paint); path(12f, 19f, 12f, 23f); path(8f, 23f, 16f, 23f) }
                 "image" -> { c.drawRoundRect(3f, 3f, 21f, 21f, 4f, 4f, paint); c.drawCircle(9f, 8f, 2f, paint); path(3f, 17f, 9f, 12f, 13f, 16f, 17f, 11f, 21f, 15f) }
-                "video" -> { c.drawRoundRect(2f, 5f, 17f, 19f, 3f, 3f, paint); path(17f, 9f, 23f, 6f, 23f, 18f, 17f, 15f) }
                 "models" -> { c.drawRoundRect(3f, 4f, 21f, 10f, 2f, 2f, paint); c.drawRoundRect(3f, 14f, 21f, 20f, 2f, 2f, paint); c.drawCircle(7f, 7f, .5f, paint); c.drawCircle(7f, 17f, .5f, paint); path(12f, 7f, 17f, 7f); path(12f, 17f, 17f, 17f) }
                 "history" -> { c.drawCircle(12f, 12f, 9f, paint); path(12f, 6f, 12f, 12f, 16f, 14f) }
                 "plus" -> { path(12f, 5f, 12f, 19f); path(5f, 12f, 19f, 12f) }
@@ -2489,7 +2553,6 @@ class MainActivity : Activity() {
                 "play" -> path(8f, 4f, 20f, 12f, 8f, 20f, 8f, 4f)
                 "stop" -> c.drawRoundRect(5f, 5f, 19f, 19f, 2f, 2f, paint)
                 "speaker" -> { path(3f, 9f, 7f, 9f, 12f, 4f, 12f, 20f, 7f, 15f, 3f, 15f, 3f, 9f); c.drawArc(10f, 5f, 22f, 19f, -60f, 120f, false, paint) }
-                "settings" -> { path(3f, 6f, 21f, 6f); path(3f, 12f, 21f, 12f); path(3f, 18f, 21f, 18f); c.drawCircle(8f, 6f, 2f, paint); c.drawCircle(16f, 12f, 2f, paint); c.drawCircle(9f, 18f, 2f, paint) }
                 else -> { path(12f, 2f, 15f, 9f, 22f, 12f, 15f, 15f, 12f, 22f, 9f, 15f, 2f, 12f, 9f, 9f, 12f, 2f) }
             }
             c.restore()

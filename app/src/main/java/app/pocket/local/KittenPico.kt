@@ -1,82 +1,111 @@
 package app.pocket.local
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import com.google.gson.JsonParser
 import java.io.DataInputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.FloatBuffer
-import java.nio.LongBuffer
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.zip.ZipFile
 import kotlin.math.roundToInt
 
-/** CPU inference for the pinned English Pico graph and its published voice packs. */
-internal object KittenPico {
-    private const val RATE = 24_000
-    private const val STYLE_WIDTH = 256
-    private const val STYLE_ROWS = 510
-    private const val CHUNK_LIMIT = 220
-    private const val NPY_MAGIC = "\u0093NUMPY"
-    private val words = Regex("[a-z]+(?:'[a-z]+)*|[0-9]|[.,!?;:…—]")
-    private val digits = "zero one two three four five six seven eight nine".split(' ')
-    private val letters = listOf("ˈA", "bˈi", "sˈi", "dˈi", "ˈi", "ˈɛf", "ʤˈi", "ˈAʧ", "ˈI", "ʤˈA", "kˈA", "ˈɛl",
-        "ˈɛm", "ˈɛn", "ˈO", "pˈi", "kjˈu", "ˈɑɹ", "ˈɛs", "tˈi", "jˈu", "vˈi", "dˈʌbᵊl jˈu", "ˈɛks", "wˈI", "zˈi")
+/** Cached ONNX Runtime inference for the pinned English Pico graph and its published voice packs. */
+internal class KittenPicoEngine : AutoCloseable {
+    private class Loaded(
+        val key: String,
+        val session: LocalOrtSession,
+        val vocab: Map<Char, Long>,
+        val dictionary: Map<String, String>,
+        val endToken: Long,
+        val spaceToken: Long,
+        val stylesByVoice: MutableMap<String, FloatArray> = mutableMapOf()
+    ) : AutoCloseable {
+        override fun close() = session.close()
+    }
 
-    fun synthesize(directory: File, voice: String, text: String, output: File,
-                   cancelled: () -> Boolean): SpeechSynthesisResult {
+    private var cached: Loaded? = null
+
+    private fun load(directory: File, backend: ProcessingBackend): Loaded {
+        val key = "${directory.absolutePath}:${backend.name}"
+        cached?.takeIf { it.key == key }?.let { return it }
+        close()
+
+        val vocabJson = File(directory, "vocab.json").reader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
+        val vocab = HashMap<Char, Long>(vocabJson.size() * 2)
+        for ((k, v) in vocabJson.entrySet()) if (k.length == 1) vocab[k[0]] = v.asLong
+
+        val dictJson = File(directory, "g2p/cmu_misaki_us.json").reader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
+        val dictionary = HashMap<String, String>(dictJson.size() * 2)
+        for ((k, v) in dictJson.entrySet()) dictionary[k] = v.asString
+
+        val endToken = vocabJson.get("…").asLong
+        val spaceToken = vocabJson.get(" ").asLong
+        val session = LocalOrtSession(
+            File(directory, "kitten_tts_2_pico_en_int4.onnx"),
+            threads = optimalCpuThreads(min = 2, max = 4),
+            backend = backend
+        )
+        return Loaded(key, session, vocab, dictionary, endToken, spaceToken).also { cached = it }
+    }
+
+    fun synthesize(
+        directory: File,
+        voice: String,
+        text: String,
+        output: File,
+        cancelled: () -> Boolean,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): SpeechSynthesisResult {
         fun checkCancellation() { if (cancelled()) throw CancellationException("Speech cancelled.") }
         checkCancellation()
         val started = System.nanoTime()
-        val tokens = tokenize(directory, text)
-        val styles = voiceStyles(File(directory, "voices_en.npz"), voice)
-        val environment = OrtEnvironment.getEnvironment()
+        val wasWarm = cached?.key == "${directory.absolutePath}:${backend.name}"
+        val model = load(directory, backend)
+        val styles = model.stylesByVoice.getOrPut(voice) { voiceStyles(File(directory, "voices_en.npz"), voice) }
+        val loaded = System.nanoTime()
+
+        val tokens = tokenize(model, text)
         var frames = 0L
-        val loaded: Long
-        OrtSession.SessionOptions().use { options ->
-            options.setIntraOpNumThreads(2)
-            environment.createSession(File(directory, "kitten_tts_2_pico_en_int4.onnx").absolutePath, options).use { session ->
-                loaded = System.nanoTime()
-                RandomAccessFile(output, "rw").use { wav ->
-                    wav.setLength(0)
-                    wav.seek(44)
-                    for ((index, ids) in tokens.withIndex()) {
-                        checkCancellation()
-                        val offset = (ids.size - 1) * STYLE_WIDTH
-                        val pcm = generate(environment, session, ids, styles, offset, index == 0)
-                        checkCancellation()
-                        wav.write(pcm)
-                        frames += pcm.size / 2
-                    }
-                    wav.seek(0)
-                    wav.write(wavHeader(frames))
-                }
+        RandomAccessFile(output, "rw").use { wav ->
+            wav.setLength(0)
+            wav.seek(44)
+            for ((index, ids) in tokens.withIndex()) {
+                checkCancellation()
+                val offset = (ids.size - 1) * STYLE_WIDTH
+                val pcm = generate(model.session, ids, styles, offset, index == 0)
+                checkCancellation()
+                wav.write(pcm)
+                frames += pcm.size / 2
             }
+            wav.seek(0)
+            wav.write(monoPcmWavHeader(RATE, frames))
         }
-        return SpeechSynthesisResult((loaded - started) / 1_000_000, (System.nanoTime() - loaded) / 1_000_000, frames, RATE)
+        return SpeechSynthesisResult(
+            loadMs = if (wasWarm) 0L else (loaded - started) / 1_000_000,
+            generationMs = (System.nanoTime() - loaded) / 1_000_000,
+            frames = frames,
+            sampleRate = RATE
+        )
     }
 
-    private fun tokenize(directory: File, text: String): List<LongArray> {
-        val vocab = File(directory, "vocab.json").reader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
-        val dictionary = File(directory, "g2p/cmu_misaki_us.json").reader(Charsets.UTF_8).use { JsonParser.parseReader(it).asJsonObject }
+    override fun close() {
+        cached?.close()
+        cached = null
+    }
+
+    private fun tokenize(model: Loaded, text: String): List<LongArray> {
         val input = Normalizer.normalize(text.replace('’', '\'').replace('-', ' '), Normalizer.Form.NFKD)
-            .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
+            .replace(diacritics, "").lowercase(Locale.ROOT)
         require(input.any { it in 'a'..'z' || it in '0'..'9' }) { "Enter English text for this voice." }
         require(input.none { it.isLetter() && it !in 'a'..'z' }) { "This voice currently reads English only." }
-        fun lookup(word: String): String? = dictionary.get(word)?.asString
-        val end = vocab.get("…").asLong
-        val space = vocab.get(" ").asLong
         val result = mutableListOf<LongArray>()
         val chunk = mutableListOf<Long>()
         fun flush() {
             if (chunk.isEmpty()) return
-            result.add((listOf(0L) + chunk + listOf(end, 0L)).toLongArray())
+            result.add((listOf(0L) + chunk + listOf(model.endToken, 0L)).toLongArray())
             chunk.clear()
         }
         words.findAll(input).forEach { match ->
@@ -84,17 +113,16 @@ internal object KittenPico {
             val punctuation = value.length == 1 && !value[0].isLetterOrDigit()
             val phonemes = when {
                 punctuation -> value
-                value[0].isDigit() -> checkNotNull(lookup(digits[value[0] - '0']))
-                else -> lookup(value) ?: value.asSequence().filter { it in 'a'..'z' }.joinToString(" ") { letter ->
+                value[0].isDigit() -> checkNotNull(model.dictionary[digits[value[0] - '0']])
+                else -> model.dictionary[value] ?: value.asSequence().filter { it in 'a'..'z' }.joinToString(" ") { letter ->
                     letters[letter - 'a']
                 }
             }
-            val ids = phonemes.mapNotNull { vocab.get(it.toString())?.asLong }
+            val ids = phonemes.mapNotNull { model.vocab[it] }
             if (ids.isEmpty()) return@forEach
-            // A very long unknown word expands to spelled-out letters. Keep its input bounded too.
             for (piece in ids.chunked(CHUNK_LIMIT)) {
                 if (chunk.size + piece.size + 1 > CHUNK_LIMIT) flush()
-                if (chunk.isNotEmpty() && !punctuation) chunk.add(space)
+                if (chunk.isNotEmpty() && !punctuation) chunk.add(model.spaceToken)
                 chunk.addAll(piece)
             }
             if (chunk.size >= CHUNK_LIMIT / 2 && value in listOf(".", "!", "?", "…")) flush()
@@ -123,35 +151,32 @@ internal object KittenPico {
         FloatArray(STYLE_ROWS * STYLE_WIDTH).also { buffer.asFloatBuffer().get(it) }
     }
 
-    private fun generate(env: OrtEnvironment, session: OrtSession, ids: LongArray, styles: FloatArray,
-                         offset: Int, first: Boolean): ByteArray {
-        OnnxTensor.createTensor(env, LongBuffer.wrap(ids), longArrayOf(1, ids.size.toLong())).use { input ->
-            OnnxTensor.createTensor(env, FloatBuffer.wrap(styles, offset, STYLE_WIDTH), longArrayOf(1, STYLE_WIDTH.toLong())).use { style ->
-                OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(1f)), longArrayOf(1)).use { speed ->
-                    session.run(mapOf("input_ids" to input, "style" to style, "speed" to speed)).use { result ->
-                        val wave = (result[0] as OnnxTensor).floatBuffer
-                        val durations = (result[1] as OnnxTensor).longBuffer
-                        return toPcm(wave, durations, first)
-                    }
-                }
-            }
-        }
+    private fun generate(session: LocalOrtSession, ids: LongArray, styles: FloatArray, offset: Int, first: Boolean): ByteArray {
+        val styleSlice = styles.copyOfRange(offset, offset + STYLE_WIDTH)
+        val outputs = session.run(listOf(
+            OrtInput.Longs("input_ids", ids, longArrayOf(1, ids.size.toLong())),
+            OrtInput.Floats("style", styleSlice, longArrayOf(1, STYLE_WIDTH.toLong())),
+            OrtInput.Floats("speed", floatArrayOf(1f), longArrayOf(1))
+        ))
+        val wave = outputs[0].floats ?: error("Invalid audio from Kitten Pico.")
+        val durations = outputs[1].longs ?: error("Invalid durations from Kitten Pico.")
+        return toPcm(wave, durations, first)
     }
 
-    private fun toPcm(wave: FloatBuffer, durations: LongBuffer, first: Boolean): ByteArray {
-        val samples = wave.remaining()
-        require(samples in 1..(RATE * 180) && durations.remaining() > 0) { "Invalid audio from Kitten Pico." }
-        val total = (0 until durations.limit()).sumOf { durations.get(it) }.coerceAtLeast(1)
+    private fun toPcm(wave: FloatArray, durations: LongArray, first: Boolean): ByteArray {
+        val samples = wave.size
+        require(samples in 1..(RATE * 180) && durations.isNotEmpty()) { "Invalid audio from Kitten Pico." }
+        val total = durations.sum().coerceAtLeast(1)
         val perFrame = (samples.toDouble() / total).roundToInt().coerceAtLeast(1)
-        val lead = if (first) 0 else ((durations.get(0) - 1).coerceAtLeast(0) * perFrame).toInt()
-        val tail = ((durations.get(durations.limit() - 1) - 1).coerceAtLeast(0) * perFrame).toInt()
+        val lead = if (first) 0 else ((durations[0] - 1).coerceAtLeast(0) * perFrame).toInt()
+        val tail = ((durations[durations.lastIndex] - 1).coerceAtLeast(0) * perFrame).toInt()
         val trimmed = lead + tail + perFrame < samples
         val start = if (trimmed) lead else 0
         val count = if (trimmed) samples - lead - tail else samples
         val fade = minOf(120, count / 8)
         val pcm = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
         for (index in 0 until count) {
-            val sample = wave.get(start + index)
+            val sample = wave[start + index]
             require(sample.isFinite()) { "Invalid audio from Kitten Pico." }
             val gain = if (fade > 1) minOf(1f, minOf(index, count - 1 - index).toFloat() / (fade - 1)) else 1f
             pcm.putShort((sample.coerceIn(-1f, 1f) * gain * 32767).roundToInt().toShort())
@@ -159,12 +184,16 @@ internal object KittenPico {
         return pcm.array()
     }
 
-    private fun wavHeader(frames: Long): ByteArray {
-        val dataBytes = Math.toIntExact(frames * 2)
-        return ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray()); putInt(dataBytes + 36); put("WAVEfmt ".toByteArray())
-            putInt(16); putShort(1); putShort(1); putInt(RATE); putInt(RATE * 2); putShort(2); putShort(16)
-            put("data".toByteArray()); putInt(dataBytes)
-        }.array()
+    private companion object {
+        const val RATE = 24_000
+        const val STYLE_WIDTH = 256
+        const val STYLE_ROWS = 510
+        const val CHUNK_LIMIT = 220
+        const val NPY_MAGIC = "\u0093NUMPY"
+        val diacritics = Regex("\\p{M}+")
+        val words = Regex("[a-z]+(?:'[a-z]+)*|[0-9]|[.,!?;:…—]")
+        val digits = "zero one two three four five six seven eight nine".split(' ')
+        val letters = listOf("ˈA", "bˈi", "sˈi", "dˈi", "ˈi", "ˈɛf", "ʤˈi", "ˈAʧ", "ˈI", "ʤˈA", "kˈA", "ˈɛl",
+            "ˈɛm", "ˈɛn", "ˈO", "pˈi", "kjˈu", "ˈɑɹ", "ˈɛs", "tˈi", "jˈu", "vˈi", "dˈʌbᵊl jˈu", "ˈɛks", "wˈI", "zˈi")
     }
 }

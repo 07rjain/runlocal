@@ -10,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 class PhoneModelLibraryView(
     private val activity: Activity, private val texts: ModelStore, private val images: ImageStore,
@@ -41,7 +40,7 @@ class PhoneModelLibraryView(
         put(box, label(title, 16f, bold = true), 0); put(box, label(description, 12f, muted), 5); put(parent, box, 14)
         return box
     }
-    private fun size(bytes: Long) = if (bytes < 0) "Size unavailable" else if (bytes >= 1024L * 1024 * 1024) String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024)) else "${bytes / (1024 * 1024)} MB"
+    private fun size(bytes: Long) = formatStorageSize(bytes)
     init {
         orientation = VERTICAL
         val textModels = texts.models()
@@ -82,7 +81,7 @@ class PhoneModelLibraryView(
                         val explanation = when (model.kind) {
                             PhoneModelKind.CACTUS_BUNDLE, PhoneModelKind.CACTUS_FILE -> "This is a Cactus-native model. It is visible in your library, but RunLocal currently needs a Cactus-compatible runtime to execute it."
                             PhoneModelKind.CACTUS_ARCHIVE -> "This looks like a Cactus download archive. RunLocal can list it, but cannot directly run or extract this archive."
-                            PhoneModelKind.GGUF -> "GGUF is used by several model families. This build cannot run GGUF language models. Image GGUF files can be configured under Models → Add model → Advanced image setup with their matching components."
+                            PhoneModelKind.GGUF -> "GGUF is used by several model families. Supported instruct GGUF chat models can be installed from the catalog; image GGUF files can be configured under Models → Add model → Advanced image setup with their matching components."
                             else -> "This file is listed, but its runtime compatibility has not been established. Only supported formats can be imported and run."
                         }
                         AlertDialog.Builder(activity).setTitle(model.name).setMessage(if (access) explanation else "Access to this location is no longer available. Choose the folder or file again to reconnect it.").setPositiveButton("Got it", null).show()

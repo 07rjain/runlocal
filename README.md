@@ -2,11 +2,11 @@
 
 A small native Android app for chatting with models on your phone. Two tabs: **Chat** and **Models**. No account, analytics, prompt uploads, or cloud inference. Internet is used for requested Hugging Face model setup, the catalog check when browsing for models, and optional daily GitHub release checks. Downloaded models run locally.
 
-**Candidate: 1.0.0-rc14** · Android 12+ · ARM64 phones. Physical-device acceptance is pending. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license. A stable v1 APK release has not been published.
+**Candidate: 1.0.0-rc15** · Android 12+ · ARM64 phones. Physical-device acceptance is pending. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license. A stable v1 APK release has not been published.
 
 ## Use it
 
-Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/releases). From rc13 or later, use **Chat → ☰ → App updates** to download a newer build. For a local development build, install `dist/runlocal-1.0.0-rc14-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
+Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/releases). From rc13 or later, use **Chat → ☰ → App updates** to download a newer build. For a local development build, install `dist/runlocal-1.0.0-rc15-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
 
 1. **Models** is a single installed-model library with All, Text, Voice, Image, OCR and Transcription filters. **Add model** opens the catalog. Pick a task to see available models, storage and RAM fit estimates, and a download action. The catalog installs verified files directly from Hugging Face. Pasting a model link, importing files and connecting folders are available under **Other ways to add a model**. Downloads can use mobile data and support pause and resume.
 2. Tap the model name at the top of **Chat** to select an installed text, voice, image, OCR, or transcription model. The composer adapts to the selected model. Voice replies can be replayed and generated images can be saved. Each image prompt generates a separate image.
@@ -109,7 +109,7 @@ Code map:
 
 - `SpeechModels.kt` / `ModelLibraryView.kt`: supported speech catalogue, pinned downloads and one installed-model library. `SpeechChat.kt` preserves voice identity and routes speech reply completion.
 - `SpeechBackend.kt` / `SpeechService.kt` / `SpeechClient.kt`: runtime adapters, serial inference in a separate process, cancellation, audio focus and local playback.
-- `python/underdog_woof` / `python/runlocal_woof.py`: pinned, separately licensed Woof reference runtime and Android adapter through Chaquopy/Python 3.13 and NumPy.
+- `WoofSpeech.kt` / `cpp/woof_jni.cpp`: native Kotlin frontend and C++17 NEON inference port of Underdog Woof (separately licensed under Underdog Non-Commercial License 1.0; no bundled Python runtime).
 - `MainActivity.kt`: two-tab UI, history drawer, model selection, composer, offline speech, job reconciliation.
 - `ChatRepository.kt`: atomic conversation files, selection, drafts, model snapshots, idempotent reply completion.
 - `ModelSetupView.kt` / `PhoneModelLibraryView.kt`: URL setup and existing/discovered model library.
@@ -121,4 +121,4 @@ Code map:
 
 See the [catalog guide](docs/MODEL-CATALOG.md) for adapter contracts and the [speech guide](docs/SPEECH-MODELS.md) for voice setup and testing. Voice playback stops when leaving the app. Woof’s non-commercial license requires visible attribution and separate commercial permission.
 
-Voice by [Underdog Woof](https://underdog.ai). Its [Underdog Non-Commercial License 1.0](app/src/main/python/underdog_woof/LICENSE) and [NOTICE](app/src/main/python/underdog_woof/NOTICE) apply separately to the bundled runtime and downloaded model.
+Voice by [Underdog Woof](https://underdog.ai). Its [Underdog Non-Commercial License 1.0](app/src/main/assets/licenses/UNDERDOG-WOOF-LICENSE) and [NOTICE](app/src/main/assets/licenses/UNDERDOG-WOOF-NOTICE) apply separately to the bundled runtime and downloaded model.

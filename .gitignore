@@ -10,6 +10,7 @@ third_party/cactus-android-arm64/
 third_party/llama.cpp/
 third_party/android-adapters/
 third_party/polyg2p/
+third_party/opencl-headers/
 /blue-phonemizer/target/
 *.jks
 *.keystore

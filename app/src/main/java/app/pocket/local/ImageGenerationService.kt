@@ -58,11 +58,13 @@ class ImageGenerationService : Service(), NativeProgressListener {
                 val input = if (family != "moss") job.optString("input") else ""
                 val prepared = if (input.isNotEmpty()) prepareInput(input, job.getInt("width"), job.getInt("height")) else ""
                 try {
+                    val useGpu = ProcessingBackend.fromPreference(job.optString("backend")) == ProcessingBackend.GPU
                     NativeDiffusion.generate(arrayOf(family, job.optString("CHECKPOINT"), job.optString("DIFFUSION"),
                         job.optString("ENCODER"), job.optString("VAE"), job.optString("TOKENIZER"), job.optString("LORA"),
                         job.getString("prompt"), job.optString("negative"), prepared, output.absolutePath),
                         job.getInt("width"), job.getInt("height"), job.getInt("steps"), job.getLong("seed"),
-                        job.getDouble("cfg").toFloat(), job.getDouble("loraScale").toFloat(), job.getDouble("strength").toFloat(), this)
+                        job.getDouble("cfg").toFloat(), job.getDouble("loraScale").toFloat(), job.getDouble("strength").toFloat(),
+                        useGpu, optimalCpuThreads(min = 2, max = 6), this)
                     check(output.isFile && output.length() > 0) { "The engine did not produce an image." }
                 } finally { if (prepared.isNotEmpty()) File(prepared).delete() }
             }

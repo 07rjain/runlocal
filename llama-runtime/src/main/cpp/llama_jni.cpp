@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <llama.h>
+#include <ggml-backend.h>
 #include <algorithm>
 #include <chrono>
 #include <memory>
@@ -10,11 +11,12 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr int context_size = 2048;
-constexpr int output_limit = 384;
+constexpr int output_limit = 512;
 
 struct Session {
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
     std::unique_ptr<llama_context, decltype(&llama_free)> context{nullptr, llama_free};
+    std::vector<llama_token> cached_tokens;
 };
 
 void fail(JNIEnv* env, const char* message) {
@@ -30,6 +32,7 @@ std::string bytes(JNIEnv* env, jbyteArray value) {
 
 std::string render(const llama_model* model, const std::vector<std::string>& contents) {
     std::vector<llama_chat_message> messages;
+    messages.reserve(contents.size());
     for (size_t i = 0; i < contents.size(); ++i)
         messages.push_back({ i % 2 == 0 ? "user" : "assistant", contents[i].c_str() });
     const auto* tmpl = llama_model_chat_template(model, nullptr);
@@ -43,35 +46,73 @@ std::string render(const llama_model* model, const std::vector<std::string>& con
     return result;
 }
 
-void stream(JNIEnv* env, jobject listener, jmethodID update, const std::string& text) {
-    auto buffer = env->NewByteArray(text.size());
+// Find the longest valid UTF-8 prefix so incomplete multi-byte sequences stay buffered until complete.
+size_t valid_utf8_prefix(const std::string& s) {
+    size_t i = 0;
+    const size_t n = s.size();
+    while (i < n) {
+        const auto c = static_cast<unsigned char>(s[i]);
+        size_t need = 1;
+        if ((c & 0x80) == 0) need = 1;
+        else if ((c & 0xE0) == 0xC0) need = 2;
+        else if ((c & 0xF0) == 0xE0) need = 3;
+        else if ((c & 0xF8) == 0xF0) need = 4;
+        else { ++i; continue; }
+        if (i + need > n) break;
+        i += need;
+    }
+    return i;
+}
+
+void stream_delta(JNIEnv* env, jobject listener, jmethodID update, const char* data, size_t len) {
+    if (len == 0) return;
+    auto buffer = env->NewByteArray(static_cast<jsize>(len));
     if (!buffer) throw std::runtime_error("Could not allocate a chat response.");
-    env->SetByteArrayRegion(buffer, 0, text.size(), reinterpret_cast<const jbyte*>(text.data()));
+    env->SetByteArrayRegion(buffer, 0, static_cast<jsize>(len), reinterpret_cast<const jbyte*>(data));
     if (!env->ExceptionCheck()) env->CallVoidMethod(listener, update, buffer);
     env->DeleteLocalRef(buffer);
     if (env->ExceptionCheck()) throw std::runtime_error("Could not deliver a chat response.");
 }
+
+bool has_gpu_device() {
+    if (!llama_supports_gpu_offload()) return false;
+    return ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_GPU) != nullptr ||
+           ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_IGPU) != nullptr;
+}
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path) {
+Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jboolean useGpu, jint threads) {
     try {
         const auto filename = bytes(env, path);
         static const bool initialized = [] { llama_backend_init(); return true; }();
         (void) initialized;
+        if (useGpu && !has_gpu_device()) {
+            throw std::runtime_error("OpenCL GPU processing is unavailable on this phone for llama.cpp. Choose CPU only and retry.");
+        }
         auto session = std::make_unique<Session>();
         auto model_params = llama_model_default_params();
-        model_params.n_gpu_layers = 0;
+        model_params.n_gpu_layers = useGpu ? 999 : 0;
         session->model.reset(llama_model_load_from_file(filename.c_str(), model_params));
-        if (!session->model) throw std::runtime_error("Could not load this chat GGUF with llama.cpp.");
+        if (!session->model) {
+            throw std::runtime_error(useGpu
+                ? "Could not load this GGUF model on the GPU. Choose CPU only and retry."
+                : "Could not load this chat GGUF with llama.cpp.");
+        }
         auto context_params = llama_context_default_params();
         context_params.n_ctx = context_size;
-        context_params.n_batch = context_size;
-        context_params.n_threads = 4;
-        context_params.n_threads_batch = 4;
+        context_params.n_batch = 512;
+        const int clamped = std::clamp(static_cast<int>(threads), 1, 8);
+        context_params.n_threads = clamped;
+        context_params.n_threads_batch = clamped;
+        context_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
         context_params.no_perf = false;
         session->context.reset(llama_init_from_model(session->model.get(), context_params));
-        if (!session->context) throw std::runtime_error("Could not allocate the GGUF chat context.");
+        if (!session->context) {
+            throw std::runtime_error(useGpu
+                ? "Could not allocate the GPU context for this GGUF model. Choose CPU only or a smaller model."
+                : "Could not allocate the GGUF chat context.");
+        }
         return reinterpret_cast<jlong>(session.release());
     } catch (const std::exception& error) {
         fail(env, error.what());
@@ -86,8 +127,10 @@ Java_app_pocket_local_LlamaNative_generate(JNIEnv* env, jobject, jlong handle, j
         auto* ctx = session.context.get();
         const auto* vocab = llama_model_get_vocab(session.model.get());
         const auto start = Clock::now();
+        const int msg_count = env->GetArrayLength(history);
         std::vector<std::string> messages;
-        for (int i = 0, count = env->GetArrayLength(history); i < count; ++i) {
+        messages.reserve(msg_count);
+        for (int i = 0; i < msg_count; ++i) {
             auto value = static_cast<jbyteArray>(env->GetObjectArrayElement(history, i));
             messages.push_back(bytes(env, value));
             env->DeleteLocalRef(value);
@@ -96,20 +139,47 @@ Java_app_pocket_local_LlamaNative_generate(JNIEnv* env, jobject, jlong handle, j
         std::vector<llama_token> tokens(context_size);
         const int count = llama_tokenize(vocab, prompt.data(), prompt.size(), tokens.data(), tokens.size(), true, true);
         if (count <= 0 || count >= context_size - 1) throw std::runtime_error("The prompt exceeds the GGUF chat context length.");
+        tokens.resize(count);
+
         auto klass = env->GetObjectClass(listener);
         auto update = env->GetMethodID(klass, "onText", "([B)V");
         env->DeleteLocalRef(klass);
         if (!update) return nullptr;
 
-        llama_memory_clear(llama_get_memory(ctx), true);
+        // Reuse the matching KV-cache prefix across turns instead of re-prefilling the entire history.
+        size_t n_past = 0;
+        const size_t shared_limit = std::min(session.cached_tokens.size(), tokens.size() - 1);
+        while (n_past < shared_limit && session.cached_tokens[n_past] == tokens[n_past]) ++n_past;
+
+        auto* mem = llama_get_memory(ctx);
+        if (n_past == 0) {
+            llama_memory_clear(mem, true);
+        } else if (n_past < session.cached_tokens.size()) {
+            if (!llama_memory_seq_rm(mem, 0, static_cast<llama_pos>(n_past), -1)) {
+                llama_memory_clear(mem, true);
+                n_past = 0;
+            }
+        }
+        session.cached_tokens.resize(n_past);
+
         llama_perf_context_reset(ctx);
-        if (llama_decode(ctx, llama_batch_get_one(tokens.data(), count)) != 0)
-            throw std::runtime_error("llama.cpp could not evaluate the prompt.");
+        // Decode remaining prompt tokens in chunks up to n_batch.
+        const int n_batch = static_cast<int>(llama_n_batch(ctx));
+        for (int offset = static_cast<int>(n_past); offset < count; offset += n_batch) {
+            const int chunk = std::min(n_batch, count - offset);
+            if (llama_decode(ctx, llama_batch_get_one(tokens.data() + offset, chunk)) != 0) {
+                session.cached_tokens.clear();
+                throw std::runtime_error("llama.cpp could not evaluate the prompt.");
+            }
+        }
+        session.cached_tokens.insert(session.cached_tokens.end(), tokens.begin() + static_cast<ptrdiff_t>(n_past), tokens.end());
+
         std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(), llama_sampler_free);
         if (!sampler) throw std::runtime_error("Could not initialize the GGUF sampler.");
+
         double first_token_ms = -1;
         int generated = 0;
-        std::string response;
+        std::string pending_utf8;
         const int limit = std::min(output_limit, context_size - count - 1);
         for (int i = 0; i < limit; ++i) {
             auto token = llama_sampler_sample(sampler.get(), ctx, -1);
@@ -118,11 +188,24 @@ Java_app_pocket_local_LlamaNative_generate(JNIEnv* env, jobject, jlong handle, j
             char piece[1024];
             const int length = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
             if (length < 0) throw std::runtime_error("An unusually large token exceeded the output buffer.");
-            response.append(piece, length);
-            if (length > 0) stream(env, listener, update, response);
-            if (i + 1 < limit && llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0)
-                throw std::runtime_error("llama.cpp could not continue decoding.");
+            if (length > 0) {
+                pending_utf8.append(piece, length);
+                const size_t ready = valid_utf8_prefix(pending_utf8);
+                if (ready > 0) {
+                    stream_delta(env, listener, update, pending_utf8.data(), ready);
+                    pending_utf8.erase(0, ready);
+                }
+            }
+            if (i + 1 < limit) {
+                if (llama_decode(ctx, llama_batch_get_one(&token, 1)) != 0) {
+                    session.cached_tokens.clear();
+                    throw std::runtime_error("llama.cpp could not continue decoding.");
+                }
+                session.cached_tokens.push_back(token);
+            }
         }
+        if (!pending_utf8.empty()) stream_delta(env, listener, update, pending_utf8.data(), pending_utf8.size());
+
         auto performance = llama_perf_context(ctx);
         const double rate = performance.n_eval > 0 && performance.t_eval_ms > 0
             ? performance.n_eval * 1000.0 / performance.t_eval_ms : 0;

@@ -15,10 +15,25 @@ download() {
 }
 
 mkdir -p "$root/third_party/android-adapters"
-download 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-static-link-onnxruntime-2.0.3.aar' \
-    7744a3a8f08f017d59c2d8ed8d9b700345561f5abe9f4e06dc6eaef3a0b977b4 "$root/third_party/android-adapters/sherpa.aar"
+download 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar' \
+    4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50 "$root/third_party/android-adapters/sherpa.aar"
 download 'https://jitpack.io/com/github/adaptech-cz/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0.aar' \
     bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a "$root/third_party/android-adapters/tesseract.aar"
+
+opencl_version=2024.10.24
+opencl_path="$root/third_party/opencl-headers"
+if [[ ! -f "$opencl_path/.runlocal-revision" ]] || [[ "$(cat "$opencl_path/.runlocal-revision")" != "$opencl_version" ]]; then
+    if [[ -e "$opencl_path" ]]; then
+        echo "Move the existing opencl-headers directory aside before changing its revision." >&2
+        exit 1
+    fi
+    download "https://codeload.github.com/KhronosGroup/OpenCL-Headers/tar.gz/refs/tags/v$opencl_version" \
+        159f2a550592bae49859fee83d372acd152328fdf95c0dcd8b9409f8fad5db93 "$scratch/opencl-headers.tar.gz"
+    mkdir "$scratch/opencl-headers"
+    tar xzf "$scratch/opencl-headers.tar.gz" --strip-components=1 -C "$scratch/opencl-headers"
+    printf '%s\n' "$opencl_version" > "$scratch/opencl-headers/.runlocal-revision"
+    mv "$scratch/opencl-headers" "$opencl_path"
+fi
 
 llama_commit=0cac1220e35a25fcfbe58e115ee2282a2de76142
 llama_path="$root/third_party/llama.cpp"

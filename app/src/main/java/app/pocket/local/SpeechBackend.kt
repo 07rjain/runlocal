@@ -1,9 +1,6 @@
 package app.pocket.local
 
 import android.content.Context
-import android.system.Os
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -16,9 +13,17 @@ class SpeechCancellation {
 data class SpeechSynthesisResult(val loadMs: Long, val generationMs: Long, val frames: Long, val sampleRate: Int)
 
 /** Implement a new adapter here for each validated model family; shared UI and playback stay unchanged. */
-interface SpeechBackend {
-    fun synthesize(spec: SpeechModelSpec, voice: String, text: String, output: File,
-                   cancellation: SpeechCancellation): SpeechSynthesisResult
+interface SpeechBackend : AutoCloseable {
+    fun synthesize(
+        spec: SpeechModelSpec,
+        voice: String,
+        text: String,
+        output: File,
+        cancellation: SpeechCancellation,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): SpeechSynthesisResult
+
+    override fun close() {}
 }
 
 object SpeechBackends {
@@ -32,28 +37,16 @@ object SpeechBackends {
 }
 
 private class KittenPicoBackend(private val store: SpeechModelStore) : SpeechBackend {
-    override fun synthesize(spec: SpeechModelSpec, voice: String, text: String, output: File,
-                            cancellation: SpeechCancellation): SpeechSynthesisResult =
-        KittenPico.synthesize(store.modelDirectory(spec), voice, text, output, cancellation::isCancelled)
-}
+    private val engine = KittenPicoEngine()
+    override fun synthesize(
+        spec: SpeechModelSpec,
+        voice: String,
+        text: String,
+        output: File,
+        cancellation: SpeechCancellation,
+        backend: ProcessingBackend
+    ): SpeechSynthesisResult =
+        engine.synthesize(store.modelDirectory(spec), voice, text, output, cancellation::isCancelled, backend)
 
-private class WoofSpeechBackend(private val context: Context) : SpeechBackend {
-    override fun synthesize(spec: SpeechModelSpec, voice: String, text: String, output: File,
-                            cancellation: SpeechCancellation): SpeechSynthesisResult {
-        // Called only on the speech process's serial worker. Python is never started in the UI process.
-        val python = localSpeechPython(context)
-        val weights = SpeechModelStore(context).file(spec, spec.files.single()).absolutePath
-        val values = python.getModule("runlocal_woof")
-            .callAttr("synthesize", weights, voice, text, output.absolutePath, cancellation).asList()
-        return SpeechSynthesisResult(values[0].toLong(), values[1].toLong(), values[2].toLong(), 24000)
-    }
-}
-
-internal fun localSpeechPython(context: Context): Python {
-    if (!Python.isStarted()) {
-        Os.setenv("OPENBLAS_NUM_THREADS", "1", true)
-        Os.setenv("OMP_NUM_THREADS", "1", true)
-        Python.start(AndroidPlatform(context))
-    }
-    return Python.getInstance()
+    override fun close() = engine.close()
 }

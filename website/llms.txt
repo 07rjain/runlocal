@@ -34,4 +34,4 @@ RunLocal uses the network for requested model and app downloads, catalog refresh
 
 - [Source and build instructions](https://github.com/07rjain/runlocal#build-and-verify): Apache-2.0 application code.
 - [Third-party notices](https://github.com/07rjain/runlocal/blob/main/THIRD_PARTY_NOTICES.md): bundled runtime notices.
-- [Woof license](https://github.com/07rjain/runlocal/blob/main/app/src/main/python/underdog_woof/LICENSE): Underdog Non-Commercial License 1.0. Credit: Voice by Underdog Woof.
+- [Woof license](https://github.com/07rjain/runlocal/blob/main/app/src/main/assets/licenses/UNDERDOG-WOOF-LICENSE): Underdog Non-Commercial License 1.0. Credit: Voice by Underdog Woof.

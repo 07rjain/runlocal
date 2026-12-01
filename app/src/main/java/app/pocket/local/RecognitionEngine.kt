@@ -15,15 +15,29 @@ import kotlin.math.roundToInt
 
 internal val recognitionWorker = Executors.newSingleThreadExecutor()
 
-internal class RecognitionEngine(private val context: Context) {
+/** Owned by the :ocr process's serial worker; caches loaded transcription and OCR sessions across requests. */
+internal class RecognitionEngine(private val context: Context) : AutoCloseable {
     private val recipes = SpeechModelStore(context)
+    private val sherpaCache = SherpaRecognizerCache()
+    private var cachedTessKey: String? = null
+    private var cachedTess: TessBaseAPI? = null
 
-    fun transcribeRecording(audio: File, spec: SpeechModelSpec, cancel: AtomicBoolean): String {
+    fun transcribeRecording(
+        audio: File,
+        spec: SpeechModelSpec,
+        cancel: AtomicBoolean,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): String {
         checkRecipe(spec)
-        return sherpaTranscribe(spec, recipes.modelDirectory(spec), audio, cancel::get)
+        return sherpaCache.transcribe(spec, recipes.modelDirectory(spec), audio, cancel::get, backend)
     }
 
-    fun transcribe(uri: Uri, spec: SpeechModelSpec, cancel: AtomicBoolean): String {
+    fun transcribe(
+        uri: Uri,
+        spec: SpeechModelSpec,
+        cancel: AtomicBoolean,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): String {
         checkRecipe(spec)
         val audio = File.createTempFile("transcription-", ".wav", context.cacheDir)
         try {
@@ -41,7 +55,7 @@ internal class RecognitionEngine(private val context: Context) {
                     }
                 }
             } ?: error("The audio file could not be opened.")
-            return sherpaTranscribe(spec, recipes.modelDirectory(spec), audio, cancel::get)
+            return sherpaCache.transcribe(spec, recipes.modelDirectory(spec), audio, cancel::get, backend)
         } finally { audio.delete() }
     }
 
@@ -51,7 +65,32 @@ internal class RecognitionEngine(private val context: Context) {
         check(!memory.lowMemory && memory.availMem > spec.memoryBytes) { "Close other apps to free memory before using this model." }
     }
 
-    fun readImage(uri: Uri, cancel: AtomicBoolean, spec: SpeechModelSpec?): String {
+    private fun tesseractFor(spec: SpeechModelSpec): TessBaseAPI {
+        val dir = recipes.modelDirectory(spec).absolutePath
+        val key = "$dir:${spec.language}"
+        cachedTess?.takeIf { cachedTessKey == key }?.let { return it }
+        cachedTess?.recycle()
+        cachedTess = null
+        cachedTessKey = null
+        val tess = TessBaseAPI()
+        if (!tess.init(dir, spec.language)) {
+            tess.recycle()
+            error("Could not open this Tesseract language pack.")
+        }
+        cachedTess = tess
+        cachedTessKey = key
+        return tess
+    }
+
+    fun readImage(
+        uri: Uri,
+        cancel: AtomicBoolean,
+        spec: SpeechModelSpec?,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): String {
+        require(backend == ProcessingBackend.CPU) {
+            "This OCR engine uses CPU processing. Choose CPU only for this model."
+        }
         if (spec != null) checkRecipe(spec)
         else check(MirageModel.installed(context)) { "Install Mirage before reading an image." }
         val memory = ActivityManager.MemoryInfo()
@@ -83,15 +122,10 @@ internal class RecognitionEngine(private val context: Context) {
         return try {
             if (spec != null) {
                 require(spec.backend == RecipeAdapter.TESSERACT.backend)
-                val tess = TessBaseAPI()
-                try {
-                    check(tess.init(recipes.modelDirectory(spec).absolutePath, spec.language)) {
-                        "Could not open this Tesseract language pack."
-                    }
-                    if (cancel.get()) throw CancellationException()
-                    tess.setImage(bitmap)
-                    return tess.getUTF8Text().orEmpty().trim()
-                } finally { tess.recycle() }
+                val tess = tesseractFor(spec)
+                if (cancel.get()) throw CancellationException()
+                tess.setImage(bitmap)
+                return tess.getUTF8Text().orEmpty().trim()
             }
             val width = bitmap.width
             val height = bitmap.height
@@ -103,10 +137,18 @@ internal class RecognitionEngine(private val context: Context) {
                 bitmap.getPixels(row, 0, width, 0, y, width, 1)
                 for (pixel in row) {
                     val alpha = pixel ushr 24
-                    for (shift in RGB_SHIFTS) {
-                        val channel = (pixel ushr shift) and 255
+                    val r = (pixel ushr 16) and 255
+                    val g = (pixel ushr 8) and 255
+                    val b = pixel and 255
+                    if (alpha == 255) {
+                        rgb[offset++] = r.toByte()
+                        rgb[offset++] = g.toByte()
+                        rgb[offset++] = b.toByte()
+                    } else {
                         // Composite transparency onto white so transparent pixels do not become black text.
-                        rgb[offset++] = (255 - (255 - channel) * alpha / 255).toByte()
+                        rgb[offset++] = (255 - (255 - r) * alpha / 255).toByte()
+                        rgb[offset++] = (255 - (255 - g) * alpha / 255).toByte()
+                        rgb[offset++] = (255 - (255 - b) * alpha / 255).toByte()
                     }
                 }
             }
@@ -117,5 +159,10 @@ internal class RecognitionEngine(private val context: Context) {
         }
     }
 
-    private companion object { val RGB_SHIFTS = intArrayOf(16, 8, 0) }
+    override fun close() {
+        sherpaCache.close()
+        cachedTess?.recycle()
+        cachedTess = null
+        cachedTessKey = null
+    }
 }

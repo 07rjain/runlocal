@@ -1,4 +1,4 @@
-plugins { id("com.android.application"); id("org.jetbrains.kotlin.android"); id("com.chaquo.python") }
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // Use our own ABI selector. Android Studio's injected ABI property marks APKs testOnly.
 val runlocalAbis = providers.gradleProperty("runlocal.abis").orElse("arm64-v8a,x86_64")
@@ -20,13 +20,17 @@ android {
         applicationId = "app.pocket.local"
         minSdk = 31
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.0.0-rc14"
+        versionCode = 21
+        versionName = "1.0.0-rc15"
         ndk { abiFilters += runlocalAbis }
         buildConfigField("String", "RELEASE_REPOSITORY", "\"$releaseRepository\"")
-        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared"); targets += listOf("pocket_diffusion", "pocket_ocr") } }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_STL=c++_shared")
+                targets += listOf("pocket_diffusion", "pocket_ocr", "pocket_ort", "pocket_woof")
+            }
+        }
     }
-    // Chaquopy requires ndk.abiFilters, which AGP forbids alongside ABI splits.
     // Build a standalone APK for the requested ABI set and retain the phone output filename.
     applicationVariants.all {
         val variantName = name
@@ -39,7 +43,10 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }
-    packaging { jniLibs.excludes += "**/x86/**" }
+    packaging {
+        jniLibs.excludes += listOf("**/x86/**", "**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        resources.excludes += listOf("DebugProbesKt.bin")
+    }
     sourceSets["main"].jniLibs.srcDir(blueOutput.map { it.dir("jni") })
     signingConfigs {
         if (signingPath != null) create("distribution") {
@@ -51,6 +58,7 @@ android {
     }
     buildTypes { release {
         isMinifyEnabled = true
+        isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         if (signingPath != null) signingConfig = signingConfigs.getByName("distribution")
     } }
@@ -81,19 +89,9 @@ val buildBluePhonemizer by tasks.registering {
 tasks.named("preBuild") { dependsOn(buildBluePhonemizer) }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
-// Python 3.13 and these Android NumPy wheels support 16 KB memory pages.
-chaquopy {
-    defaultConfig {
-        version = "3.13"
-        buildPython(providers.gradleProperty("runlocal.buildPython").orElse("python3.13").get())
-        pip { install("numpy==1.26.2") }
-    }
-}
-
 dependencies {
     implementation("androidx.core:core:1.17.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.27.0")
     implementation(project(":llama-runtime"))
     implementation(files("../third_party/android-adapters/sherpa.aar", "../third_party/android-adapters/tesseract.aar"))
     testImplementation("junit:junit:4.13.2")

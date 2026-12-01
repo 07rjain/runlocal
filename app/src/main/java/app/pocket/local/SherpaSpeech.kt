@@ -16,13 +16,23 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CancellationException
 
+internal fun sherpaProvider(backend: ProcessingBackend): String =
+    if (backend == ProcessingBackend.GPU) "nnapi" else "cpu"
+
 internal class SherpaTtsBackend(private val store: SpeechModelStore) : SpeechBackend {
-    override fun synthesize(spec: SpeechModelSpec, voice: String, text: String, output: File,
-                            cancellation: SpeechCancellation): SpeechSynthesisResult {
-        val started = System.nanoTime()
+    private var cachedKey: String? = null
+    private var cachedEngine: OfflineTts? = null
+
+    private fun engineFor(spec: SpeechModelSpec, backend: ProcessingBackend): Pair<OfflineTts, Boolean> {
+        val key = "${spec.id}:${spec.revision}:${backend.name}"
+        cachedEngine?.takeIf { cachedKey == key }?.let { return it to true }
+        close()
         val directory = store.modelDirectory(spec)
         fun path(name: String) = File(directory, name).absolutePath
-        val config = OfflineTtsModelConfig(numThreads = 2)
+        val config = OfflineTtsModelConfig(
+            numThreads = optimalCpuThreads(min = 2, max = 4),
+            provider = sherpaProvider(backend)
+        )
         when (RecipeAdapter.forBackend(spec.backend)) {
             RecipeAdapter.KOKORO -> config.kokoro = OfflineTtsKokoroModelConfig(
                 model = path("model.onnx"), voices = path("voices.bin"), tokens = path("tokens.txt"),
@@ -31,49 +41,100 @@ internal class SherpaTtsBackend(private val store: SpeechModelStore) : SpeechBac
                 model = path("model.onnx"), tokens = path("tokens.txt"), lexicon = path("lexicon.txt"))
             else -> error("Unsupported Sherpa voice recipe.")
         }
+        val created = OfflineTts(config = OfflineTtsConfig(model = config))
+        cachedKey = key
+        cachedEngine = created
+        return created to false
+    }
+
+    override fun synthesize(
+        spec: SpeechModelSpec,
+        voice: String,
+        text: String,
+        output: File,
+        cancellation: SpeechCancellation,
+        backend: ProcessingBackend
+    ): SpeechSynthesisResult {
+        val started = System.nanoTime()
         if (cancellation.isCancelled()) throw CancellationException("Speech cancelled.")
-        val engine = OfflineTts(config = OfflineTtsConfig(model = config))
-        try {
-            val loaded = System.nanoTime()
-            val speaker = voice.toInt()
-            require(speaker in 0 until engine.numSpeakers().coerceAtLeast(1)) { "This speaker is absent from the model." }
-            val audio = engine.generateWithCallback(text, sid = speaker) { if (cancellation.isCancelled()) 0 else 1 }
-            if (cancellation.isCancelled()) throw CancellationException("Speech cancelled.")
-            require(audio.sampleRate in 8_000..96_000 && audio.samples.isNotEmpty() && audio.samples.all(Float::isFinite)) {
-                "The model did not produce valid audio."
-            }
-            check(audio.save(output.absolutePath)) { "Could not save the generated audio." }
-            return SpeechSynthesisResult((loaded - started) / 1_000_000, (System.nanoTime() - loaded) / 1_000_000,
-                audio.samples.size.toLong(), audio.sampleRate)
-        } finally {
-            engine.release()
+        val (engine, wasWarm) = engineFor(spec, backend)
+        val loaded = System.nanoTime()
+        val speaker = voice.toInt()
+        require(speaker in 0 until engine.numSpeakers().coerceAtLeast(1)) { "This speaker is absent from the model." }
+        val audio = engine.generateWithCallback(text, sid = speaker) { if (cancellation.isCancelled()) 0 else 1 }
+        if (cancellation.isCancelled()) throw CancellationException("Speech cancelled.")
+        require(audio.sampleRate in 8_000..96_000 && audio.samples.isNotEmpty() && audio.samples.all(Float::isFinite)) {
+            "The model did not produce valid audio."
         }
+        check(audio.save(output.absolutePath)) { "Could not save the generated audio." }
+        return SpeechSynthesisResult(
+            loadMs = if (wasWarm) 0L else (loaded - started) / 1_000_000,
+            generationMs = (System.nanoTime() - loaded) / 1_000_000,
+            frames = audio.samples.size.toLong(),
+            sampleRate = audio.sampleRate
+        )
+    }
+
+    override fun close() {
+        cachedEngine?.release()
+        cachedEngine = null
+        cachedKey = null
     }
 }
 
-internal fun sherpaTranscribe(spec: SpeechModelSpec, directory: File, input: File, cancelled: () -> Boolean): String {
-    fun path(name: String) = File(directory, name).absolutePath
-    val model = OfflineModelConfig(tokens = path("tokens.txt"), numThreads = 2)
-    when (RecipeAdapter.forBackend(spec.backend)) {
-        RecipeAdapter.WHISPER -> model.whisper = OfflineWhisperModelConfig(encoder = path("encoder.onnx"),
-            decoder = path("decoder.onnx"), language = spec.language.ifBlank { "en" })
-        RecipeAdapter.ZIPFORMER -> model.transducer = OfflineTransducerModelConfig(encoder = path("encoder.onnx"),
-            decoder = path("decoder.onnx"), joiner = path("joiner.onnx"))
-        else -> error("Unsupported transcription recipe.")
-    }
-    if (cancelled()) throw CancellationException()
-    val (rate, samples) = readMonoWav(input)
-    if (cancelled()) throw CancellationException()
-    val engine = OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = model))
-    try {
+internal class SherpaRecognizerCache : AutoCloseable {
+    private var cachedKey: String? = null
+    private var cachedEngine: OfflineRecognizer? = null
+
+    fun transcribe(
+        spec: SpeechModelSpec,
+        directory: File,
+        input: File,
+        cancelled: () -> Boolean,
+        backend: ProcessingBackend = ProcessingBackend.CPU
+    ): String {
+        if (cancelled()) throw CancellationException()
+        val (rate, samples) = readMonoWav(input)
+        if (cancelled()) throw CancellationException()
+
+        val key = "${spec.id}:${spec.revision}:${backend.name}"
+        val engine = cachedEngine?.takeIf { cachedKey == key } ?: run {
+            close()
+            fun path(name: String) = File(directory, name).absolutePath
+            val model = OfflineModelConfig(
+                tokens = path("tokens.txt"),
+                numThreads = optimalCpuThreads(min = 2, max = 4),
+                provider = sherpaProvider(backend)
+            )
+            when (RecipeAdapter.forBackend(spec.backend)) {
+                RecipeAdapter.WHISPER -> model.whisper = OfflineWhisperModelConfig(
+                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"),
+                    language = spec.language.ifBlank { "en" })
+                RecipeAdapter.ZIPFORMER -> model.transducer = OfflineTransducerModelConfig(
+                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx"))
+                else -> error("Unsupported transcription recipe.")
+            }
+            OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = model)).also {
+                cachedKey = key
+                cachedEngine = it
+            }
+        }
         val stream = engine.createStream()
-        try {
+        return try {
             stream.acceptWaveform(samples, rate)
             engine.decode(stream)
             if (cancelled()) throw CancellationException()
-            return engine.getResult(stream).text.trim()
-        } finally { stream.release() }
-    } finally { engine.release() }
+            engine.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    override fun close() {
+        cachedEngine?.release()
+        cachedEngine = null
+        cachedKey = null
+    }
 }
 
 internal fun readMonoWav(file: File): Pair<Int, FloatArray> = RandomAccessFile(file, "r").use { input ->

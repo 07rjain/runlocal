@@ -61,8 +61,9 @@ internal object ModelCatalog {
         "Android on-device speech service", "Provided by your phone’s speech service", null, 0, null,
         0, false, CatalogSource.Dictation)
     private val builtins = (listOf(mirage, dictation) + SpeechModelCatalog.models.map { spec ->
+        val proc = if (spec.backend == SpeechModelCatalog.WOOF_BACKEND) "CPU" else "CPU or GPU (NNAPI)"
         CatalogModel(spec.id, ModelTask.SPEAK, spec.title,
-            "${spec.voices.joinToString(" and ") { it.name }} speak English from a single download.", "CPU",
+            "${spec.voices.joinToString(" and ") { it.name }} speak English from a single download.", proc,
             spec.licenseSummary, spec.modelUrl, spec.downloadBytes, spec.memoryBytes, SPEECH_STORAGE_RESERVE,
             true, CatalogSource.Speech(spec))
     }).associateBy { it.id }
@@ -85,7 +86,11 @@ internal object ModelCatalog {
                 require(runtime == "builtin" && id !in builtins)
                 val title = entry.string("title", 80)
                 val spec = recipe.read(id, title, entry.string("license", 120), entry)
-                CatalogModel(id, recipe.task, title, entry.string("summary", 240), "CPU", spec.licenseSummary,
+                val processor = when (recipe) {
+                    RecipeAdapter.TESSERACT, RecipeAdapter.WOOF -> "CPU"
+                    else -> "CPU or GPU (NNAPI)"
+                }
+                CatalogModel(id, recipe.task, title, entry.string("summary", 240), processor, spec.licenseSummary,
                     spec.modelUrl, spec.downloadBytes, spec.memoryBytes, SPEECH_STORAGE_RESERVE,
                     entry.flag("experimental"), CatalogSource.Speech(spec))
             } else if (runtime == "builtin" && adapter !in listOf("llama-gguf-v1", "sdxl-v1", QwenThinking.adapter)) {
@@ -105,10 +110,12 @@ internal object ModelCatalog {
                 val file = plan.files.single()
                 require(files.add(file.key)) { "The catalog already lists the file for $id." }
                 val text = file.role == ModelRole.TEXT
-                val gpu = entry.flag("gpu")
-                require(!gpu || plan.family == "text") { "This adapter uses CPU processing." }
+                val processor = when (plan.family) {
+                    "gguf", "sd15", "sdxl" -> "CPU or GPU (OpenCL)"
+                    else -> "CPU or GPU, depending on the phone’s graphics driver"
+                }
                 CatalogModel(id, if (text) ModelTask.CHAT else ModelTask.IMAGE, plan.title,
-                    entry.string("summary", 240), if (gpu) "CPU or GPU, depending on the phone’s graphics driver" else "CPU",
+                    entry.string("summary", 240), processor,
                     entry.string("license", 120), "https://huggingface.co/${file.repo}/tree/${file.revision}",
                     plan.totalBytes, plan.estimatedRam, MODEL_STORAGE_RESERVE, entry.flag("experimental"),
                     CatalogSource.Download(plan))

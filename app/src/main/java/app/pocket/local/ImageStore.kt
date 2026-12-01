@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
-import android.util.AtomicFile
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -119,22 +118,16 @@ class ImageStore(private val context: Context) {
         val extension = file.name.substringAfterLast('.')
         val destination = File(directory, "$id.$extension")
         if (source.canonicalFile != destination.canonicalFile) check(source.renameTo(destination)) { "Could not save the downloaded model." }
-        val atomic = AtomicFile(File(directory, "$id.meta"))
-        val stream = atomic.startWrite()
-        try {
-            stream.write(JSONObject().put("name", file.name).put("role", file.role.name).put("extension", extension).put("remoteKey", file.key).toString().toByteArray())
-            atomic.finishWrite(stream)
-        } catch (e: Exception) { atomic.failWrite(stream); throw e }
+        atomicWriteBytes(
+            File(directory, "$id.meta"),
+            JSONObject().put("name", file.name).put("role", file.role.name).put("extension", extension).put("remoteKey", file.key).toString().toByteArray()
+        )
         return ImageAsset(id, file.name, file.role, destination, file.key)
     }
     // AtomicFile.openRead may delete a live writer's .new file. Read the atomically
     // replaced base directly so UI polling cannot disturb the download process.
     fun setup(): JSONObject = runCatching { JSONObject(File(context.filesDir, "model-setup.json").readText()) }.getOrElse { JSONObject().put("state", "idle") }
-    fun writeSetup(value: JSONObject) {
-        val atomic = AtomicFile(File(context.filesDir, "model-setup.json")); val stream = atomic.startWrite()
-        try { stream.write(value.toString().toByteArray()); atomic.finishWrite(stream) }
-        catch (e: Exception) { atomic.failWrite(stream); throw e }
-    }
+    fun writeSetup(value: JSONObject) = atomicWriteBytes(File(context.filesDir, "model-setup.json"), value.toString().toByteArray())
     fun setupRunning() = setup().optString("state") in listOf("resolving", "downloading", "verifying")
     fun incompleteDownloadBytes(): Long = File(context.filesDir, "model-downloads").listFiles().orEmpty().filter { it.name.endsWith(".part") }.sumOf { it.length() }
     fun discardIncompleteDownloads() {
@@ -166,7 +159,8 @@ class ImageStore(private val context: Context) {
     }
 
     fun request(prompt: String, negative: String, width: Int, height: Int, steps: Int, seed: Long, cfg: Float, loraScale: Float, strength: Float, input: String,
-                profile: String = family, snapshot: Map<String, String>? = null, trigger: String = activeTrigger): JSONObject {
+                profile: String = family, snapshot: Map<String, String>? = null, trigger: String = activeTrigger,
+                backend: ProcessingBackend = ProcessingBackend.CPU): JSONObject {
         val family = profile
         val selected = assets()
         fun asset(role: ModelRole) = if (snapshot == null) assigned(role, profile) else selected.find { it.id == snapshot[role.name] && it.role == role }
@@ -177,7 +171,7 @@ class ImageStore(private val context: Context) {
         require(steps in 1..50 && cfg in 0f..15f && loraScale in 0f..2f && strength in .1f..1f && seed >= 0) { "Check steps, guidance, adapter strength, image strength and seed." }
         require(family != "moss" || input.isEmpty()) { "MOSS image-to-image has not been enabled. Use the SD 1.x pipeline for image-to-image." }
         val fullPrompt = withModelTrigger(prompt, trigger)
-        val json = JSONObject().put("family", family).put("prompt", fullPrompt).put("negative", negative)
+        val json = JSONObject().put("family", family).put("backend", backend.name).put("prompt", fullPrompt).put("negative", negative)
             .put("width", width).put("height", height).put("steps", steps).put("seed", seed)
             .put("cfg", cfg.toDouble()).put("loraScale", loraScale.toDouble()).put("strength", strength.toDouble()).put("input", input)
             .put("output", File(outputs, "${UUID.randomUUID()}.png").absolutePath)
@@ -186,11 +180,6 @@ class ImageStore(private val context: Context) {
     }
 
     fun job(): JSONObject = runCatching { JSONObject(File(context.filesDir, "image-job.json").readText()) }.getOrElse { JSONObject().put("state", "idle") }
-    fun writeJob(json: JSONObject) {
-        val atomic = AtomicFile(File(context.filesDir, "image-job.json"))
-        val stream = atomic.startWrite()
-        try { stream.write(json.toString().toByteArray()); atomic.finishWrite(stream) }
-        catch (e: Exception) { atomic.failWrite(stream); throw e }
-    }
+    fun writeJob(json: JSONObject) = atomicWriteBytes(File(context.filesDir, "image-job.json"), json.toString().toByteArray())
     fun running() = job().optString("state") in listOf("queued", "running")
 }

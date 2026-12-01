@@ -2,6 +2,7 @@ package app.pocket.local
 
 import android.app.ActivityManager
 import android.app.Service
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -23,6 +24,9 @@ class SpeechService : Service() {
     private var player: MediaPlayer? = null
     private var focus: AudioFocusRequest? = null
     private var closed = false
+    // Owned exclusively by the serial worker thread; keeps the active voice engine warm across turns.
+    private var cachedBackendId: String? = null
+    private var cachedBackend: SpeechBackend? = null
     private val audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { message ->
@@ -39,6 +43,19 @@ class SpeechService : Service() {
     }
     override fun onBind(intent: Intent): IBinder = messenger.binder
     override fun onUnbind(intent: Intent): Boolean { stop("Speech stopped."); return false }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            worker.execute { releaseBackend() }
+        }
+    }
+
+    private fun releaseBackend() {
+        runCatching { cachedBackend?.close() }
+        cachedBackend = null
+        cachedBackendId = null
+    }
 
     private fun emit(request: Request, state: String, text: String) {
         try {
@@ -72,6 +89,7 @@ class SpeechService : Service() {
         current = request
         val text = message.data.getString("text").orEmpty()
         val voice = message.data.getString("voice").orEmpty()
+        val processor = ProcessingBackend.fromPreference(message.data.getString("backend"))
         val result = runCatching {
             val spec = SpeechModelStore(this).find(message.data.getString("model").orEmpty())
             require(text.isNotBlank() && text.length <= MAX_TEXT) { "Read up to $MAX_TEXT characters at a time." }
@@ -80,23 +98,30 @@ class SpeechService : Service() {
             spec
         }
         val spec = result.getOrElse { emit(request, "error", it.message ?: "Invalid speech request."); current = null; return }
-        emit(request, "generating", "Preparing ${spec.title} · ${voice.replaceFirstChar { it.uppercase() }}…")
+        emit(request, "generating", "Preparing ${spec.title} · ${voice.replaceFirstChar { it.uppercase() }} (${processor.title})…")
         worker.execute {
             try {
                 if (request.cancel.isCancelled()) return@execute
-                val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-                require(!memory.lowMemory && memory.availMem > spec.memoryBytes) {
-                    "Not enough free RAM for this speech model. Close other models or apps, then try again."
+                val isWarm = cachedBackendId == spec.backend && cachedBackend != null
+                if (!isWarm) {
+                    val memory = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+                    require(!memory.lowMemory && memory.availMem > spec.memoryBytes) {
+                        "Not enough free RAM for this speech model. Close other models or apps, then try again."
+                    }
+                    releaseBackend()
+                    cachedBackend = SpeechBackends.create(this, spec.backend)
+                    cachedBackendId = spec.backend
                 }
-                val metrics = SpeechBackends.create(this, spec.backend)
-                    .synthesize(spec, voice, text, request.output, request.cancel)
+                val backendInstance = checkNotNull(cachedBackend)
+                val metrics = backendInstance.synthesize(spec, voice, text, request.output, request.cancel, processor)
                 if (request.cancel.isCancelled()) { request.output.delete(); return@execute }
                 main.post {
                     if (closed || current !== request || request.cancel.isCancelled()) request.output.delete()
-                    else play(request, metrics)
+                    else play(request, metrics, processor)
                 }
             } catch (error: Exception) {
                 request.output.delete()
+                if (!request.cancel.isCancelled()) releaseBackend()
                 main.post {
                     if (!closed && current === request) {
                         current = null
@@ -107,7 +132,7 @@ class SpeechService : Service() {
             }
         }
     }
-    private fun play(request: Request, metrics: SpeechSynthesisResult) {
+    private fun play(request: Request, metrics: SpeechSynthesisResult, processor: ProcessingBackend) {
         try {
             val media = MediaPlayer()
             player = media
@@ -128,12 +153,12 @@ class SpeechService : Service() {
                     stop("Audio is busy. Try reading again."); return@setOnPreparedListener
                 }
                 media.start()
-                emit(request, "playing", "Playing locally · ${timing(metrics)}")
+                emit(request, "playing", "Playing locally (${processor.title}) · ${timing(metrics)}")
             }
             media.setOnCompletionListener {
                 if (current === request) {
                     current = null; releasePlayer(); request.output.delete()
-                    emit(request, "complete", "Finished locally · ${timing(metrics)}")
+                    emit(request, "complete", "Finished locally (${processor.title}) · ${timing(metrics)}")
                 }
             }
             media.setOnErrorListener { _, what, extra ->
@@ -154,7 +179,11 @@ class SpeechService : Service() {
         result.generationMs / 1000.0, result.loadMs / 1000.0)
 
     override fun onDestroy() {
-        closed = true; stop("Speech stopped."); worker.shutdownNow(); super.onDestroy()
+        closed = true
+        stop("Speech stopped.")
+        worker.execute { releaseBackend() }
+        worker.shutdown()
+        super.onDestroy()
     }
     companion object {
         const val SPEAK = 1

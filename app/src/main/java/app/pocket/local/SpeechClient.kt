@@ -32,10 +32,15 @@ class SpeechClient(private val context: Context, private val status: (String, St
         override fun onBindingDied(name: ComponentName) { onServiceDisconnected(name) }
         override fun onNullBinding(name: ComponentName) { onServiceDisconnected(name) }
     }
-    fun speak(spec: SpeechModelSpec, voice: String, text: String) {
+    fun speak(spec: SpeechModelSpec, voice: String, text: String, backend: ProcessingBackend = ProcessingBackend.CPU) {
         val message = Message.obtain(null, SpeechService.SPEAK).apply {
             arg1 = ++serial; replyTo = replies
-            data = Bundle().apply { putString("model", spec.id); putString("voice", voice); putString("text", text) }
+            data = Bundle().apply {
+                putString("model", spec.id)
+                putString("voice", voice)
+                putString("text", text)
+                putString("backend", backend.name)
+            }
         }
         status("generating", "Starting ${spec.title}…")
         if (remote != null) { send(message); return }

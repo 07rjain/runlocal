@@ -1,6 +1,6 @@
 # Version 1 readiness
 
-The current deliverable is **1.0.0-rc14**, a development candidate with reasoning and final-answer streaming for the pinned Qwen3 thinking export. Physical-device acceptance remains pending.
+The current deliverable is **1.0.0-rc15**, a development candidate with ~2× smaller APK size, native Woof/BlueV3 runtimes, warm session caching, `llama.cpp` KV-cache prefix reuse, and per-model CPU/GPU selection. Physical-device acceptance remains pending.
 
 ## Implemented for this candidate
 

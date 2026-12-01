@@ -4,6 +4,19 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.0.0-rc15] - 2026-12-01
+
+### Changed
+
+- Shrunk the release ARM64 APK by ~2× (from 160 MB to ~80 MB uncompressed, 16 KB aligned) by removing bundled Chaquopy/Python/NumPy, porting Underdog Woof to native C++17 + ARM NEON and BlueV3 to Kotlin, deduplicating ONNX Runtime with Sherpa-ONNX, trimming unused diffusion tokenizers, and applying LTO/size optimizations to native libraries.
+- Added per-model **CPU / GPU** processor selection across Chat (LiteRT-LM and OpenCL GPU for `llama.cpp`), Image generation (OpenCL GPU for `stable-diffusion.cpp`), Voice (NNAPI GPU/NPU for Kitten TTS 2 Pico, BlueV3, Kokoro, and Piper), and Transcription (NNAPI for Whisper and Zipformer), without silent CPU fallback.
+- Improved responsiveness and throughput with KV-cache prefix reuse and delta streaming in `llama.cpp`, Flash Attention, dynamic thread sizing, warm session caching for voice/transcription/OCR engines, downsampled chat image caching, and stopping idle background polling.
+- Removed unused code and obsolete Python adapter tests, and added unit tests for per-model processor routing, native Woof frontend, and BlueV3 frontend.
+
+### Known limits
+
+- OpenCL GPU and NNAPI execution depend on each phone's driver; choose CPU only if a driver fails to initialize. Full physical-device acceptance across all models remains ongoing.
+
 ## [1.0.0-rc14] - 2026-11-27
 
 ### Added

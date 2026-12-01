@@ -19,7 +19,7 @@ class NativeDiffusionSmokeTest {
     @Test fun runtimeLoadsAndReportsItsBackend() { assertTrue(NativeDiffusion.systemInfo().isNotBlank()) }
     @Test fun missingMossComponentsFailBeforeLoading() {
         val values = Array(11) { "" }.apply { this[0] = "moss"; this[7] = "a blue ceramic cup"; this[10] = "/tmp/pocket-unused.png" }
-        val error = assertThrows(IllegalStateException::class.java) { NativeDiffusion.generate(values, 128, 128, 1, 42, 3f, 1f, 1f, callback) }
+        val error = assertThrows(IllegalStateException::class.java) { NativeDiffusion.generate(values, 128, 128, 1, 42, 3f, 1f, 1f, false, 4, callback) }
         assertTrue(error.message.orEmpty().contains("missing required"))
     }
     @Test(timeout = 600000) fun textToImageAndImageToImageWithRealWeights() {
@@ -30,11 +30,11 @@ class NativeDiffusionSmokeTest {
             val output = File(directory, "generated.png")
             val edited = File(directory, "edited.png")
             val values = Array(11) { "" }.apply { this[0] = "sd15"; this[1] = path; this[7] = "a blue ceramic cup on a wooden table"; this[10] = output.path }
-            NativeDiffusion.generate(values, 128, 128, 1, 42, 1f, 1f, 1f, callback)
+            NativeDiffusion.generate(values, 128, 128, 1, 42, 1f, 1f, 1f, false, 4, callback)
             verifyPng(output)
             assertTrue("Native sampling should report progress to Kotlin", progressEvents.get() > 0)
             values[9] = output.path; values[10] = edited.path
-            NativeDiffusion.generate(values, 128, 128, 2, 43, 1f, 1f, .65f, callback)
+            NativeDiffusion.generate(values, 128, 128, 2, 43, 1f, 1f, .65f, false, 4, callback)
             verifyPng(edited)
             assertFalse(output.readBytes().contentEquals(edited.readBytes()))
         } finally { directory.deleteRecursively() }

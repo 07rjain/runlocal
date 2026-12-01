@@ -62,6 +62,23 @@ std::string string_at(JNIEnv* env, jobjectArray array, int index) {
     env->DeleteLocalRef(value);
     return result;
 }
+std::string find_gpu_device() {
+    const size_t needed = sd_list_devices(nullptr, 0);
+    if (needed == 0) return "";
+    std::string listing(needed + 1, '\0');
+    sd_list_devices(listing.data(), listing.size());
+    size_t pos = 0;
+    while (pos < listing.size()) {
+        size_t end = listing.find('\n', pos);
+        if (end == std::string::npos) end = listing.size();
+        std::string line = listing.substr(pos, end - pos);
+        size_t tab = line.find('\t');
+        std::string name = tab == std::string::npos ? line : line.substr(0, tab);
+        if (!name.empty() && name != "CPU" && name != "cpu") return name;
+        pos = end + 1;
+    }
+    return "";
+}
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -73,6 +90,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_app_pocket_local_NativeDiffusion_generate(JNIEnv* env, jobject, jobjectArray values,
                                               jint width, jint height, jint steps, jlong seed,
                                               jfloat cfg, jfloat lora_scale, jfloat strength,
+                                              jboolean useGpu, jint threads,
                                               jobject listener) {
     Callback cb{};
     env->GetJavaVM(&cb.vm);
@@ -88,6 +106,7 @@ Java_app_pocket_local_NativeDiffusion_generate(JNIEnv* env, jobject, jobjectArra
             width > 768 || height > 768 || width % 16 || height % 16 || steps < 1 || steps > 50)
             throw std::runtime_error("Invalid image-generation parameters.");
         std::vector<std::string> args;
+        args.reserve(11);
         for (int i = 0; i < 11; ++i) args.push_back(string_at(env, values, i));
         const bool moss = args[0] == "moss";
         const bool sdxl = args[0] == "sdxl";
@@ -97,6 +116,14 @@ Java_app_pocket_local_NativeDiffusion_generate(JNIEnv* env, jobject, jobjectArra
             throw std::runtime_error("This image pipeline is missing required model components.");
         if (moss && !args[9].empty()) throw std::runtime_error("Choose a Stable Diffusion pipeline for image-to-image.");
 
+        std::string backend_name = "cpu";
+        if (useGpu) {
+            backend_name = find_gpu_device();
+            if (backend_name.empty()) {
+                throw std::runtime_error("OpenCL GPU acceleration is unavailable on this phone. Choose CPU only and retry. RunLocal has not switched to CPU automatically.");
+            }
+        }
+
         sd_ctx_params_t context_params;
         sd_ctx_params_init(&context_params);
         context_params.model_path = args[1].c_str();
@@ -104,16 +131,21 @@ Java_app_pocket_local_NativeDiffusion_generate(JNIEnv* env, jobject, jobjectArra
         context_params.llm_path = args[3].c_str();
         context_params.vae_path = args[4].c_str();
         context_params.tokenizer = args[5].c_str();
-        context_params.n_threads = 4;
-        context_params.backend = "cpu";
-        context_params.params_backend = "cpu";
+        context_params.n_threads = std::clamp(static_cast<int>(threads), 1, 8);
+        context_params.backend = backend_name.c_str();
+        context_params.params_backend = backend_name.c_str();
         context_params.enable_mmap = true;
         context_params.flash_attn = true;
         context_params.rng_type = STD_DEFAULT_RNG;
         context_params.sampler_rng_type = STD_DEFAULT_RNG;
         context_params.lora_apply_mode = LORA_APPLY_AT_RUNTIME;
         std::unique_ptr<sd_ctx_t, decltype(&free_sd_ctx)> context(new_sd_ctx(&context_params), free_sd_ctx);
-        if (!context) throw std::runtime_error(cb.error.empty() ? "The model could not load. Check the architecture, components, and available RAM." : cb.error);
+        if (!context) {
+            throw std::runtime_error(cb.error.empty()
+                ? (useGpu ? "The image model could not load on the GPU. Choose CPU only and retry."
+                          : "The model could not load. Check the architecture, components, and available RAM.")
+                : cb.error);
+        }
         if (!sd_ctx_supports_image_generation(context.get())) throw std::runtime_error("This model is not an image-generation pipeline.");
         const std::string version = sd_get_model_version_name(context.get());
         // Do not dispatch a foreign architecture through the wrong app profile.
@@ -139,7 +171,6 @@ Java_app_pocket_local_NativeDiffusion_generate(JNIEnv* env, jobject, jobjectArra
         params.vae_tiling_params.enabled = true;
         params.vae_tiling_params.tile_size_w = 256;
         params.vae_tiling_params.tile_size_h = 256;
-        // The runtime applies MOSS's negative-branch layer-22 skip automatically.
         sd_lora_t lora{};
         if (!args[6].empty()) {
             lora.path = args[6].c_str(); lora.multiplier = lora_scale;

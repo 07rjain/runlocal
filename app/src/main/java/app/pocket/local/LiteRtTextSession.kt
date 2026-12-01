@@ -21,7 +21,7 @@ internal fun textEngineConfig(model: LocalModel, backend: ProcessingBackend, cac
     // Separate delegate caches, including the runtime version, to avoid stale CPU/GPU artifacts.
     val cache = File(cachePath, "litert-${TextRuntimeInfo.VERSION}/${model.id}/${backend.name.lowercase()}").apply { mkdirs() }
     return EngineConfig(modelPath = model.file.absolutePath,
-        backend = if (backend == ProcessingBackend.CPU) Backend.CPU(threadCount = 4) else Backend.GPU(),
+        backend = if (backend == ProcessingBackend.CPU) Backend.CPU(threadCount = optimalCpuThreads(min = 2, max = 6)) else Backend.GPU(),
         maxNumTokens = if (model.textAdapter == QwenThinking.adapter) QwenThinking.contextTokens else 2048,
         cacheDir = cache.absolutePath)
 }
@@ -35,8 +35,7 @@ internal class LiteRtTextSessionFactory(private val cachePath: String, private v
             require(model.size <= available * .65) { "Not enough memory to load this model: ${available / (1024 * 1024)} MB free, ${model.size / (1024 * 1024)} MB of weights. Close other apps or choose a smaller model." }
         }
         if (model.file.extension.equals("gguf", ignoreCase = true)) {
-            require(backend == ProcessingBackend.CPU) { "GGUF chat is available on CPU. Select CPU only for this model." }
-            return LlamaTextSession(model, history)
+            return LlamaTextSession(model, backend, history)
         }
         val thinking = model.textAdapter == QwenThinking.adapter
         ExperimentalFlags.enableBenchmark = true

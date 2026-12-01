@@ -1,0 +1,64 @@
+package app.pocket.local
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+class SpeechAndProcessorTest {
+
+    @Test fun perModelProcessorSupportMatchesEachRuntimeCapability() {
+        assertTrue(processorSupportFor("text:qwen3", isGguf = false).supportsGpu)
+        assertTrue(processorSupportFor("text:qwen25-gguf", isGguf = true).supportsGpu)
+        assertTrue(processorSupportFor("text:qwen25-gguf", isGguf = true).gpuEngine.contains("OpenCL"))
+        assertTrue(processorSupportFor("image:sd15").supportsGpu)
+        assertTrue(processorSupportFor("image:sdxl").supportsGpu)
+        assertTrue(processorSupportFor("image:moss").supportsGpu)
+        assertTrue(processorSupportFor("speech:kitten-2-pico-en-int4:eleanor", speechBackend = SpeechModelCatalog.KITTEN_PICO_BACKEND).supportsGpu)
+        assertTrue(processorSupportFor("speech:bluev3-noa:noa", speechBackend = RecipeAdapter.BLUE.backend).supportsGpu)
+        assertTrue(processorSupportFor("speech:kokoro:0", speechBackend = RecipeAdapter.KOKORO.backend).supportsGpu)
+        assertTrue(processorSupportFor("speech:piper:0", speechBackend = RecipeAdapter.PIPER.backend).supportsGpu)
+        assertTrue(processorSupportFor("transcription:whisper").supportsGpu)
+        assertFalse(processorSupportFor("speech:underdog-woof-v1:juno", speechBackend = SpeechModelCatalog.WOOF_BACKEND).supportsGpu)
+        assertFalse(processorSupportFor(RecognitionMode.MIRAGE_KEY).supportsGpu)
+        assertFalse(processorSupportFor("ocr:tesseract-eng").supportsGpu)
+    }
+
+    @Test fun voiceModelsShareOneProcessorKeyAcrossVoices() {
+        assertEquals("speech:kitten-2-pico-en-int4", processingPreferenceKey("speech:kitten-2-pico-en-int4:eleanor"))
+        assertEquals("speech:kitten-2-pico-en-int4", processingPreferenceKey("speech:kitten-2-pico-en-int4:frank"))
+        assertEquals("text:model-1", processingPreferenceKey("text:model-1"))
+        assertEquals("image:sd15", processingPreferenceKey("image:sd15"))
+    }
+
+    @Test fun sherpaProviderSwitchesBetweenCpuAndNnapi() {
+        assertEquals("cpu", sherpaProvider(ProcessingBackend.CPU))
+        assertEquals("nnapi", sherpaProvider(ProcessingBackend.GPU))
+        assertTrue(optimalCpuThreads() in 2..6)
+    }
+
+    @Test fun woofFrontendNormalizesSplitsEncodesAndRespells() {
+        assertEquals("twenty five dollars and fifty cents", WoofFrontend.normalize("$25.50"))
+        assertEquals("nine thirty AM", WoofFrontend.normalize("9:30 am"))
+        assertEquals("Doctor Smith arrived on October twenty first, twenty twenty six.", WoofFrontend.normalize("Dr. Smith arrived on 2026-10-21."))
+        assertEquals("seventy five percent", WoofFrontend.normalize("75%"))
+        assertEquals(listOf(1, 37, 8, 15, 15, 18), WoofFrontend.encodeText("Hello").take(6))
+
+        val longSentence = "This is a moderately long sentence with several clauses, and it should split cleanly at punctuation or a conjunction so every piece stays bounded."
+        val pieces = WoofFrontend.splitText(longSentence, clauseMax = 75)
+        assertTrue(pieces.size >= 2)
+        assertTrue(pieces.all { it.isNotBlank() })
+
+        val respellAsset = File("src/main/assets/woof/respell.tsv")
+        assertTrue("Bundled respell.tsv must exist", respellAsset.isFile)
+        val respeller = WoofFrontend.Respeller(respellAsset.inputStream())
+        val respelled = WoofFrontend.normalize("Siobhan cooked gnocchi.", respeller)
+        assertNotEquals("Siobhan cooked gnocchi.", respelled)
+    }
+
+    @Test fun blueTextFrontendCleansTagsChunksAndNormalizesIpa() {
+        val parts = BlueTextFrontend.parts("Hello [laughs] world. Second sentence!", pronounce = { it })
+        assertEquals(listOf("Hello world.", "Second sentence!"), parts)
+        assertEquals("ʧɑːʤ.", BlueTextFrontend.normalizeIpa("tʃɑːdʒ"))
+        assertEquals("ʦaɪt.", BlueTextFrontend.normalizeIpa("t͡saɪt"))
+    }
+}

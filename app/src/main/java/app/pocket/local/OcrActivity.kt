@@ -46,6 +46,7 @@ class OcrActivity : Activity() {
     private val recipes by lazy { SpeechModelStore(applicationContext) }
     private val recipe by lazy { recipeId?.let { id -> recipes.recipes().firstOrNull { it.id == id } } }
     private val transcription get() = RecipeAdapter.forBackend(recipe?.backend.orEmpty())?.task == ModelTask.DICTATE
+    private val processor get() = ProcessingBackend.fromPreference(intent.getStringExtra(BACKEND))
     private val modelReady get() = if (recipeId == null) MirageModel.supportedAbi && MirageModel.installed(this)
         else recipe?.let(recipes::installed) == true
 
@@ -257,7 +258,7 @@ class OcrActivity : Activity() {
                         show()
                     }
                 }
-                val result = recognition.transcribeRecording(audio, spec, cancel)
+                val result = recognition.transcribeRecording(audio, spec, cancel, processor)
                 result to startedAt
             } finally {
                 audio.delete()
@@ -293,7 +294,8 @@ class OcrActivity : Activity() {
         val audio = transcription
         work(Operation.READ, if (audio) "Transcribing on this phone…" else "Reading image on this phone…", { cancel ->
             try {
-                if (audio) recognition.transcribe(uri, checkNotNull(spec), cancel) else recognition.readImage(uri, cancel, spec)
+                if (audio) recognition.transcribe(uri, checkNotNull(spec), cancel, processor)
+                else recognition.readImage(uri, cancel, spec, processor)
             } finally {
                 ownedFile?.delete()
             }
@@ -361,6 +363,7 @@ class OcrActivity : Activity() {
     }
 
     override fun onDestroy() {
+        recognitionWorker.execute { runCatching { recognition.close() } }
         if (isFinishing) pendingPhoto?.let {
             revokeUriPermission(photoUri(it), PHOTO_GRANTS)
             it.delete()
@@ -374,6 +377,7 @@ class OcrActivity : Activity() {
         const val START_DOWNLOAD = "ocr_start_download"
         const val RECIPE_ID = "recognition_recipe_id"
         const val INPUT = "recognition_input"
+        const val BACKEND = "recognition_backend"
         const val TRANSCRIPT = "ocr_transcript"
         private const val FILE_REQUEST = 321
         private const val PHOTO_REQUEST = 322

@@ -1,6 +1,7 @@
 package app.pocket.local
 
 import android.app.Service
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -22,6 +23,7 @@ internal class RecognitionService : Service() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+    private val engine by lazy { RecognitionEngine(applicationContext) }
     private var job: Job? = null
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { message ->
         when (message.what) {
@@ -37,8 +39,15 @@ internal class RecognitionService : Service() {
         cancel()
         return false
     }
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            recognitionWorker.execute { runCatching { engine.close() } }
+        }
+    }
     override fun onDestroy() {
         cancel()
+        recognitionWorker.execute { runCatching { engine.close() } }
         super.onDestroy()
     }
 
@@ -56,6 +65,7 @@ internal class RecognitionService : Service() {
         val key = message.data.getString(MODEL).orEmpty()
         val record = message.data.getBoolean(RECORD)
         val source = message.data.getString(SOURCE)?.let(Uri::parse)
+        val backend = ProcessingBackend.fromPreference(message.data.getString(BACKEND))
         recognitionWorker.execute {
             val result = runCatching {
                 if (request.cancelled.get()) return@execute
@@ -65,7 +75,6 @@ internal class RecognitionService : Service() {
                 require(spec == null || RecognitionMode.fromTask(RecipeAdapter.forBackend(spec.backend)?.task) == mode) {
                     "This model does not support the selected input."
                 }
-                val engine = RecognitionEngine(applicationContext)
                 var started = SystemClock.elapsedRealtime()
                 val text = if (record) {
                     require(mode == RecognitionMode.TRANSCRIPTION)
@@ -77,12 +86,12 @@ internal class RecognitionService : Service() {
                         }
                         main.post { if (job === request) emit(request, READING) }
                         started = SystemClock.elapsedRealtime()
-                        engine.transcribeRecording(file, model, request.cancelled)
+                        engine.transcribeRecording(file, model, request.cancelled, backend)
                     } finally { file.delete() }
                 } else {
                     val uri = checkNotNull(source) { "Choose a file to continue." }
-                    if (mode == RecognitionMode.OCR) engine.readImage(uri, request.cancelled, spec)
-                    else engine.transcribe(uri, checkNotNull(spec), request.cancelled)
+                    if (mode == RecognitionMode.OCR) engine.readImage(uri, request.cancelled, spec, backend)
+                    else engine.transcribe(uri, checkNotNull(spec), request.cancelled, backend)
                 }
                 if (!request.cancelled.get()) ModelTimings(this).record(spec?.id ?: "mirage", SystemClock.elapsedRealtime() - started)
                 text
@@ -123,6 +132,7 @@ internal class RecognitionService : Service() {
         const val MODEL = "model"
         const val SOURCE = "source"
         const val RECORD = "record"
+        const val BACKEND = "backend"
         const val TEXT = "text"
         private const val MAX_RESULT_CHARS = 100_000
     }

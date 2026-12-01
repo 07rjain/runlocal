@@ -12,7 +12,6 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import java.util.Locale
 
 /** Model setup only; prompts and generated outputs belong to Chat. */
 class ModelSetupView(
@@ -55,7 +54,7 @@ class ModelSetupView(
             override fun afterTextChanged(s: Editable?) {}
         })
     }
-    private fun size(bytes: Long) = if (bytes >= 1024L * 1024 * 1024) String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024)) else "${bytes / (1024 * 1024)} MB"
+    private fun size(bytes: Long) = formatStorageSize(bytes)
     private fun locked() = importing || store.running() || store.setupRunning()
     init { orientation = VERTICAL; setPadding(0, dp(8), 0, 0); build() }
 

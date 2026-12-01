@@ -57,14 +57,8 @@ class ModelStore(private val context: Context) {
     }
 
     private fun saveMetadata(model: LocalModel): LocalModel {
-        val metadata = AtomicFile(File(directory, "${model.id}.meta"))
-        val output = metadata.startWrite()
-        try {
-            val json = JSONObject().put("name", model.name).put("textAdapter", model.textAdapter)
-            output.write(json.toString().toByteArray())
-            metadata.finishWrite(output)
-        }
-        catch (e: Exception) { metadata.failWrite(output); throw e }
+        val json = JSONObject().put("name", model.name).put("textAdapter", model.textAdapter)
+        atomicWriteBytes(File(directory, "${model.id}.meta"), json.toString().toByteArray())
         return model
     }
 
@@ -132,15 +126,6 @@ class ModelStore(private val context: Context) {
             array.getJSONObject(i).let { ChatLine(it.getString("role"), it.getString("text")) }
         }.toMutableList()
     }.getOrDefault(mutableListOf())
-
-    fun saveHistory(lines: List<ChatLine>) {
-        val array = JSONArray()
-        lines.forEach { array.put(JSONObject().put("role", it.role).put("text", it.text)) }
-        val atomic = AtomicFile(File(context.filesDir, "chat.json"))
-        val stream = atomic.startWrite()
-        try { stream.write(array.toString().toByteArray()); atomic.finishWrite(stream) }
-        catch (e: Exception) { atomic.failWrite(stream); throw e }
-    }
 }
 
 data class ChatLine(
