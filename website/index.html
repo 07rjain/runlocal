@@ -13,7 +13,7 @@
   <link rel="canonical" href="https://07rjain.github.io/runlocal/">
   <link rel="alternate" type="text/plain" href="llms.txt" title="RunLocal guide for AI assistants">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=6">
   <script src="release.js?v=3" defer></script>
   <script src="phone-demo.js" defer></script>
 </head>
@@ -106,7 +106,10 @@
           <h2 id="models-title">Models you can run</h2>
           <p>Open <strong>Models → Add model</strong> to browse by task. Compare download sizes and memory estimates before picking a model.</p>
           <p>Use <strong>Refresh catalog</strong> to get new listings your build supports.</p>
-          <a class="text-link" href="support.html#models">Model compatibility</a>
+          <div class="catalog-links">
+            <a class="text-link" href="support.html#models">Model compatibility</a>
+            <a class="text-link" href="#adapters">Built-in adapters</a>
+          </div>
         </div>
         <dl class="model-list">
           <div>
@@ -149,6 +152,41 @@
       </div>
     </section>
 
+    <section class="adapters" id="adapters" aria-labelledby="adapters-title">
+      <div class="wrap catalog-layout">
+        <div class="catalog-intro">
+          <h2 id="adapters-title">Built-in adapters</h2>
+          <p>Adapters are the parts of RunLocal that load and run model files. If a model matches an adapter, a catalog entry can make it available without a new APK.</p>
+          <div class="catalog-links">
+            <a class="text-link" href="https://github.com/07rjain/runlocal/blob/main/CONTRIBUTING.md#add-a-model-with-an-existing-adapter">How to submit a model</a>
+            <a class="text-link" href="https://github.com/07rjain/runlocal/blob/main/docs/MODEL-CATALOG.md#adapter-inventory">Adapter IDs and file requirements</a>
+          </div>
+        </div>
+        <dl class="model-list">
+          <div>
+            <dt>Chat</dt>
+            <dd>LiteRT-LM for compatible <code>.litertlm</code> exports, with a separate Qwen3 thinking adapter. llama.cpp for complete single-file instruct GGUF models on CPU.</dd>
+          </div>
+          <div>
+            <dt>Images</dt>
+            <dd>stable-diffusion.cpp for Stable Diffusion 1.x and SDXL Base checkpoints. The experimental MOSS Image SFT setup uses a matching base and LoRA.</dd>
+          </div>
+          <div>
+            <dt>Text-to-speech</dt>
+            <dd>Woof, Kitten TTS 2 Pico English, BlueV3 English, and sherpa-onnx for Kokoro and Piper. Piper needs a compatible catalog recipe with a pronunciation lexicon.</dd>
+          </div>
+          <div>
+            <dt>Transcription</dt>
+            <dd>sherpa-onnx for Whisper and offline Zipformer transducers. Android also supplies offline microphone dictation.</dd>
+          </div>
+          <div>
+            <dt>OCR</dt>
+            <dd>Cactus Mirage for printed Latin-script text on ARM64 and Tesseract for downloadable LSTM language packs.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
     <section class="setup" id="setup" aria-labelledby="setup-title">
       <div class="wrap setup-layout">
         <div>
@@ -169,6 +207,7 @@
     <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="25" height="25">RunLocal</a>
     <nav aria-label="Resources">
       <a href="support.html">Support</a>
+      <a href="https://github.com/07rjain/runlocal/blob/main/CONTRIBUTING.md">Contribute</a>
       <a href="https://github.com/07rjain/runlocal">Source code</a>
       <a href="llms.txt">llms.txt</a>
     </nav>
