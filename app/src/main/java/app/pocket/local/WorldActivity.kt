@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -120,10 +121,18 @@ class WorldActivity : Activity() {
         }
 
     private fun buildUi() {
+        val padH = dp(14)
+        val padTop = dp(12)
+        val padBottom = dp(14)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(paper)
-            setPadding(dp(14), dp(12), dp(14), dp(14))
+            setPadding(padH, padTop, padH, padBottom)
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(padH + bars.left, padTop + bars.top, padH + bars.right, padBottom + bars.bottom)
+                insets
+            }
         }
 
         // Top bar
@@ -268,6 +277,7 @@ class WorldActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         setContentView(root)
+        root.requestApplyInsets()
     }
 
     private fun pillButton(label: String, primary: Boolean, onClick: () -> Unit): TextView =
