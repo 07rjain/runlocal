@@ -18,6 +18,8 @@ class SpeechAndProcessorTest {
         assertTrue(processorSupportFor("speech:kokoro:0", speechBackend = RecipeAdapter.KOKORO.backend).supportsGpu)
         assertTrue(processorSupportFor("speech:piper:0", speechBackend = RecipeAdapter.PIPER.backend).supportsGpu)
         assertTrue(processorSupportFor("transcription:whisper").supportsGpu)
+        assertTrue(processorSupportFor("world:tinyrealm-45m").supportsGpu)
+        assertTrue(processorSupportFor("world:tinyrealm-45m").gpuEngine.contains("NNAPI"))
         assertFalse(processorSupportFor("speech:underdog-woof-v1:juno", speechBackend = SpeechModelCatalog.WOOF_BACKEND).supportsGpu)
         assertFalse(processorSupportFor(RecognitionMode.MIRAGE_KEY).supportsGpu)
         assertFalse(processorSupportFor("ocr:tesseract-eng").supportsGpu)
@@ -60,5 +62,22 @@ class SpeechAndProcessorTest {
         assertEquals(listOf("Hello world.", "Second sentence!"), parts)
         assertEquals("ʧɑːʤ.", BlueTextFrontend.normalizeIpa("tʃɑːdʒ"))
         assertEquals("ʦaɪt.", BlueTextFrontend.normalizeIpa("t͡saɪt"))
+    }
+
+    @Test fun worldActionClampsOutOfRangeAndNonFiniteInputs() {
+        val clamped = WorldAction(
+            steer = 2.5f,
+            pitch = Float.NaN,
+            throttle = -0.3f,
+            boost = Float.POSITIVE_INFINITY,
+            strafe = -4.0f
+        ).clamped()
+        assertEquals(1f, clamped.steer, 0f)
+        assertEquals(-1f, clamped.pitch, 0f)
+        assertEquals(0f, clamped.throttle, 0f)
+        assertEquals(0f, clamped.boost, 0f)
+        assertEquals(-1f, clamped.strafe, 0f)
+        assertEquals(4, WorldModelCatalog.presets.size)
+        assertEquals(listOf("seed_0.f16", "seed_1.f16", "seed_2.f16", "seed_3.f16"), WorldModelCatalog.presets.map { it.fileName })
     }
 }

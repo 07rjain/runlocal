@@ -10,6 +10,7 @@
 
 #include "ort/onnxruntime_c_api.h"
 #include "ort/nnapi_provider_factory.h"
+#include "world_engine.h"
 
 namespace {
 
@@ -284,4 +285,60 @@ Java_app_pocket_local_LocalOrtNative_run(
         throw_java(env, e.what());
         return nullptr;
     }
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_app_pocket_local_WorldNative_open(
+    JNIEnv* env, jobject, jstring modelPath, jint threads, jboolean useGpu
+) {
+    try {
+        auto& rt = get_runtime();
+        const std::string path = jstring_to_utf8(env, modelPath);
+        auto session = std::make_unique<runlocal::TinyRealmSession>(
+            rt.api, rt.env, rt.cpu_mem, rt.append_nnapi, path, threads, useGpu == JNI_TRUE);
+        return reinterpret_cast<jlong>(session.release());
+    } catch (const std::exception& e) {
+        throw_java(env, e.what());
+        return 0;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_app_pocket_local_WorldNative_loadSeed(JNIEnv* env, jobject, jlong handle, jstring seedPath) {
+    try {
+        if (handle == 0) throw std::runtime_error("World model session is closed.");
+        auto* session = reinterpret_cast<runlocal::TinyRealmSession*>(handle);
+        session->load_seed(jstring_to_utf8(env, seedPath));
+    } catch (const std::exception& e) {
+        throw_java(env, e.what());
+    }
+}
+
+extern "C" JNIEXPORT jfloat JNICALL
+Java_app_pocket_local_WorldNative_step(
+    JNIEnv* env, jobject, jlong handle,
+    jfloat steer, jfloat pitch, jfloat throttle, jfloat boost, jfloat strafe,
+    jintArray argbOut
+) {
+    try {
+        if (handle == 0) throw std::runtime_error("World model session is closed.");
+        if (!argbOut || env->GetArrayLength(argbOut) != static_cast<jsize>(runlocal::TinyRealmSession::kPixels)) {
+            throw std::runtime_error("World output pixel buffer must have 256 x 256 elements.");
+        }
+        auto* session = reinterpret_cast<runlocal::TinyRealmSession*>(handle);
+        std::vector<uint32_t> pixels(runlocal::TinyRealmSession::kPixels);
+        const float ms = session->step(steer, pitch, throttle, boost, strafe, pixels.data());
+        env->SetIntArrayRegion(
+            argbOut, 0, static_cast<jsize>(runlocal::TinyRealmSession::kPixels),
+            reinterpret_cast<const jint*>(pixels.data()));
+        return ms;
+    } catch (const std::exception& e) {
+        throw_java(env, e.what());
+        return -1.0f;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_app_pocket_local_WorldNative_close(JNIEnv*, jobject, jlong handle) {
+    delete reinterpret_cast<runlocal::TinyRealmSession*>(handle);
 }

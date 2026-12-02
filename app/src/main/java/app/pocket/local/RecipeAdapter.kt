@@ -28,7 +28,14 @@ internal enum class RecipeAdapter(
         "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "tokens" to "tokens.txt")),
     ZIPFORMER("sherpa-zipformer-v1", "sherpa-zipformer-v1", ModelTask.DICTATE, 512, mapOf(
         "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "joiner" to "joiner.onnx", "tokens" to "tokens.txt")),
-    TESSERACT("tesseract-lstm-v1", "tesseract-lstm-v1", ModelTask.OCR, 256, mapOf("language" to ".traineddata"));
+    TESSERACT("tesseract-lstm-v1", "tesseract-lstm-v1", ModelTask.OCR, 256, mapOf("language" to ".traineddata")),
+    TINYREALM("tinyrealm-v1", WorldModelCatalog.TINYREALM_BACKEND, ModelTask.WORLD, 768, mapOf(
+        "model" to "world.onnx",
+        "world0" to "seed_0.f16",
+        "world1" to "seed_1.f16",
+        "world2" to "seed_2.f16",
+        "world3" to "seed_3.f16"
+    ));
 
     fun read(id: String, title: String, license: String, entry: JsonObject): SpeechModelSpec {
         val language = entry.optionalString("language", 16).orEmpty()

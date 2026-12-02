@@ -206,4 +206,16 @@ class ModelCatalogTest {
         assertThrows(IllegalArgumentException::class.java) { ModelCatalog.parse(root.toString(), strictAdapters = true) }
         assertFalse(ModelCatalog.parse(root.toString()).any { it.id == "tesseract-english" })
     }
+
+    @Test fun bundledTinyRealmWorldRecipeHasAllFourPinnedSeedsAndEncodesCleanly() {
+        val catalog = ModelCatalog.parse(asset.readText(), strictAdapters = true)
+        val tinyrealm = catalog.single { it.id == "tinyrealm-45m" }
+        assertEquals(ModelTask.WORLD, tinyrealm.task)
+        assertTrue(tinyrealm.experimental)
+        val spec = (tinyrealm.source as CatalogSource.Speech).spec
+        assertEquals(WorldModelCatalog.TINYREALM_BACKEND, spec.backend)
+        assertEquals(listOf("world.onnx", "seed_0.f16", "seed_1.f16", "seed_2.f16", "seed_3.f16"), spec.files.map { it.localPath })
+        assertTrue(spec.voices.isEmpty())
+        assertEquals(spec, RecipeAdapter.decode(RecipeAdapter.encode(spec)))
+    }
 }

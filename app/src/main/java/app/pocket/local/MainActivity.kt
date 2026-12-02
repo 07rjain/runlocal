@@ -430,7 +430,13 @@ class MainActivity : Activity() {
                 "${spec.voices.joinToString { it.name }} · ${size(spec.downloadBytes)}", spec.downloadBytes))
         }
         speechModels.recipes().filter { it.voices.isEmpty() && speechModels.installed(it) }.forEach { spec ->
-            val recognition = RecognitionMode.fromTask(RecipeAdapter.forBackend(spec.backend)?.task) ?: return@forEach
+            val task = RecipeAdapter.forBackend(spec.backend)?.task
+            if (task == ModelTask.WORLD) {
+                add(LibraryEntry("world:${spec.id}", spec.title, LibraryKind.WORLD,
+                    "${size(spec.downloadBytes)} · 4 steerable worlds", spec.downloadBytes))
+                return@forEach
+            }
+            val recognition = RecognitionMode.fromTask(task) ?: return@forEach
             add(LibraryEntry(recognition.modelKey(spec.id), spec.title, recognition.kind,
                 "${size(spec.downloadBytes)} · On-device", spec.downloadBytes))
         }
@@ -457,6 +463,7 @@ class MainActivity : Activity() {
             }.onFailure { notice("Could not select model", it.message.orEmpty()) }
             LibraryKind.VOICE -> chooseSpeechVoice(speechModels.find(entry.key.removePrefix("speech:")))
             LibraryKind.TRANSCRIPTION, LibraryKind.OCR -> selectRecognitionModel(entry.key, entry.title)
+            LibraryKind.WORLD -> openWorld(speechModels.find(entry.key.removePrefix("world:")))
         }
     }
 
@@ -495,6 +502,7 @@ class MainActivity : Activity() {
                     LibraryKind.TEXT -> "Text chat"
                     LibraryKind.VOICE -> "Text to speech"
                     LibraryKind.IMAGE -> "Image generation"
+                    LibraryKind.WORLD -> "World models"
                     LibraryKind.OCR, LibraryKind.TRANSCRIPTION -> kind.title
                 }), top = 18)
                 if (models.isEmpty() && recognition != null) {
@@ -1117,9 +1125,37 @@ class MainActivity : Activity() {
     }
 
     private fun useInstalledRecipe(spec: SpeechModelSpec) {
-        if (spec.voices.isNotEmpty()) chooseSpeechVoice(spec)
-        else RecognitionMode.fromTask(RecipeAdapter.forBackend(spec.backend)?.task)?.let {
-            selectRecognitionModel(it.modelKey(spec.id), spec.title)
+        val task = RecipeAdapter.forBackend(spec.backend)?.task
+        when {
+            spec.voices.isNotEmpty() -> chooseSpeechVoice(spec)
+            task == ModelTask.WORLD -> openWorld(spec)
+            else -> RecognitionMode.fromTask(task)?.let {
+                selectRecognitionModel(it.modelKey(spec.id), spec.title)
+            }
+        }
+    }
+
+    private fun openWorld(spec: SpeechModelSpec) {
+        if (busy || speechActive || imageStore.running()) {
+            toast("Wait for the current operation to finish.")
+            return
+        }
+        saveDraft()
+        busy = true
+        busyMessage = "Preparing local world model…"
+        render()
+        worker.execute {
+            val release = runCatching { engine.close() }
+            runOnUiThread {
+                if (destroyed) return@runOnUiThread
+                busy = false
+                render()
+                release.onFailure { notice("Could not release the text model", it.message.orEmpty()); return@runOnUiThread }
+                startActivity(Intent(this, WorldActivity::class.java).apply {
+                    putExtra(WorldActivity.RECIPE_ID, spec.id)
+                    putExtra(WorldActivity.BACKEND, selectedProcessor("world:${spec.id}").name)
+                })
+            }
         }
     }
 
@@ -1758,7 +1794,12 @@ class MainActivity : Activity() {
             }
         } else listOfNotNull(model.downloadKey?.let(modelTimings::last)?.let { "Image generated in ${seconds(it.toDouble())}" })
         is CatalogSource.Speech -> listOfNotNull(modelTimings.last(source.spec.id)?.let {
-            "${if (model.task == ModelTask.SPEAK) "Playback started in" else "Completed in"} ${seconds(it.toDouble())}"
+            val prefix = when (model.task) {
+                ModelTask.SPEAK -> "Playback started in"
+                ModelTask.WORLD -> "Last frame in"
+                else -> "Completed in"
+            }
+            "$prefix ${seconds(it.toDouble())}"
         })
         CatalogSource.Mirage -> listOfNotNull(modelTimings.last(model.id)?.let { "Image read in ${seconds(it.toDouble())}" })
         CatalogSource.Dictation -> listOfNotNull(modelTimings.last(model.id)?.let { "Transcript ready ${seconds(it.toDouble())} after speaking" })
@@ -1777,7 +1818,8 @@ class MainActivity : Activity() {
                 setOnClickListener { openUrl(spec.creditUrl) }
             }, top = 8)
             add(panel, button("Model & license  ↗", false) { openUrl(spec.modelUrl) }, top = 8)
-            add(panel, button(if (installed) "Use in Chat" else if (speechDownloading) "Downloading…" else if (speechHasPartial(spec)) "Resume download" else "Download model") {
+            val openLabel = if (RecipeAdapter.forBackend(spec.backend)?.task == ModelTask.WORLD) "Open world" else "Use in Chat"
+            add(panel, button(if (installed) openLabel else if (speechDownloading) "Downloading…" else if (speechHasPartial(spec)) "Resume download" else "Download model") {
                 dialog.dismiss()
                 if (installed) useInstalledRecipe(spec) else downloadSpeechModel(spec)
             }.apply { isEnabled = installed || !speechDownloading }, top = 20)
@@ -1811,6 +1853,8 @@ class MainActivity : Activity() {
                 arrayOf("Model details", processorLabel, "Use in Chat", "Remove model")
             entry.kind == LibraryKind.IMAGE ->
                 arrayOf("Model details", processorLabel, "Use in Chat", "Remove model files…")
+            entry.kind == LibraryKind.WORLD ->
+                arrayOf("Model & license", processorLabel, "Open world", "Remove model")
             else -> return
         }
         AlertDialog.Builder(this).setTitle(entry.title).setItems(actions) { _, index ->
@@ -1819,6 +1863,7 @@ class MainActivity : Activity() {
                     recognition != null && entry.key != RecognitionMode.MIRAGE_KEY ->
                         showSpeechModelDetails(speechModels.find(entry.key.removePrefix(recognition.prefix)))
                     entry.kind == LibraryKind.VOICE -> showSpeechModelDetails(speechModels.find(entry.key.removePrefix("speech:")))
+                    entry.kind == LibraryKind.WORLD -> showSpeechModelDetails(speechModels.find(entry.key.removePrefix("world:")))
                     entry.kind == LibraryKind.TEXT -> notice(entry.title, "Text chat · ${size(entry.bytes)}\nProcessor: ${selectedProcessor(entry.key).title}\nStored privately in RunLocal.")
                     entry.kind == LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
                     entry.kind == LibraryKind.OCR -> openUrl(MirageModel.modelUrl)
@@ -1831,6 +1876,7 @@ class MainActivity : Activity() {
                         removeSpeechModel(speechModels.find(entry.key.removePrefix(recognition.prefix)))
                     entry.kind == LibraryKind.TEXT -> store.models().firstOrNull { "text:${it.id}" == entry.key }?.let { deleteModel(it) }
                     entry.kind == LibraryKind.VOICE -> removeSpeechModel(speechModels.find(entry.key.removePrefix("speech:")))
+                    entry.kind == LibraryKind.WORLD -> removeSpeechModel(speechModels.find(entry.key.removePrefix("world:")))
                     entry.kind == LibraryKind.IMAGE -> showImageFiles(entry.key.removePrefix("image:"))
                     entry.kind == LibraryKind.OCR -> openOcr()
                     else -> Unit
@@ -2553,6 +2599,7 @@ class MainActivity : Activity() {
                 "play" -> path(8f, 4f, 20f, 12f, 8f, 20f, 8f, 4f)
                 "stop" -> c.drawRoundRect(5f, 5f, 19f, 19f, 2f, 2f, paint)
                 "speaker" -> { path(3f, 9f, 7f, 9f, 12f, 4f, 12f, 20f, 7f, 15f, 3f, 15f, 3f, 9f); c.drawArc(10f, 5f, 22f, 19f, -60f, 120f, false, paint) }
+                "world" -> { c.drawCircle(12f, 12f, 9f, paint); path(3f, 12f, 21f, 12f); c.drawOval(8f, 3f, 16f, 21f, paint) }
                 else -> { path(12f, 2f, 15f, 9f, 22f, 12f, 15f, 15f, 12f, 22f, 9f, 15f, 2f, 12f, 9f, 9f, 12f, 2f) }
             }
             c.restore()

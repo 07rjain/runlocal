@@ -1,6 +1,7 @@
 -keep class com.google.ai.edge.litertlm.** { *; }
 -keep class app.pocket.local.LocalOrtNative { *; }
 -keep class app.pocket.local.LocalOrtTensor { *; }
+-keep class app.pocket.local.WorldNative { *; }
 -keep class app.pocket.local.WoofNative { *; }
 -keep class app.pocket.local.LlamaNative { *; }
 -keep interface app.pocket.local.LlamaTextListener { *; }

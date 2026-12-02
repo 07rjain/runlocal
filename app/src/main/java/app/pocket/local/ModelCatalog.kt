@@ -15,7 +15,8 @@ internal enum class ModelTask(val title: String, val description: String, val ic
     OCR("Read text from an image", "Copy printed text from a photo", "scan", "Scan an image"),
     SPEAK("Speak text", "Turn written text into a voice", "speaker", "Choose a voice"),
     DICTATE("Transcribe speech", "Dictate into a chat draft", "voice", "Try dictation"),
-    IMAGE("Generate images", "Create an image from a prompt", "image", "Create an image")
+    IMAGE("Generate images", "Create an image from a prompt", "image", "Create an image"),
+    WORLD("Explore a world", "Steer a live local world model", "world", "Open world")
 }
 
 internal sealed interface CatalogSource {

@@ -330,6 +330,52 @@
           "sha256": "4c73ffc59d497c186b19d1e90f5d721d678ea6b2e277b719bee4e2af12271825"
         }
       }
+    },
+    {
+      "id": "tinyrealm-45m",
+      "runtime": "builtin",
+      "adapter": "tinyrealm-v1",
+      "title": "TinyRealm-45M",
+      "summary": "Interactive 45M action-conditioned world model with four steerable 256×256 worlds (Red-Rock Canyon, Neon Skyway, Aurora Fjord, Volcanic Trench).",
+      "license": "Apache 2.0",
+      "experimental": true,
+      "files": {
+        "model": {
+          "repo": "udgamlabs/TinyRealm-45M",
+          "revision": "a8f2157c3763a4ad2bfb051d840c9ae49bb137c2",
+          "path": "pocketworld_s1_4worlds_256_fp16.onnx",
+          "bytes": 92403619,
+          "sha256": "316a862a69212bca1af597d46440bedcdf7f74958409f6fcb683b0aea17b0700"
+        },
+        "world0": {
+          "repo": "udgamlabs/TinyRealm-45M",
+          "revision": "a8f2157c3763a4ad2bfb051d840c9ae49bb137c2",
+          "path": "seed_s1_b0_kv.f16",
+          "bytes": 25559040,
+          "sha256": "8ddb9cbdbeccd8e92841322be9f2aa3f38c6f4d3c68b183b9e3ef1459f2126db"
+        },
+        "world1": {
+          "repo": "udgamlabs/TinyRealm-45M",
+          "revision": "a8f2157c3763a4ad2bfb051d840c9ae49bb137c2",
+          "path": "seed_s1_b1_kv.f16",
+          "bytes": 25559040,
+          "sha256": "06d712fb1b7f4db822a3e583b6304a612196e7a91704ddbbc1f1892f050e4433"
+        },
+        "world2": {
+          "repo": "udgamlabs/TinyRealm-45M",
+          "revision": "a8f2157c3763a4ad2bfb051d840c9ae49bb137c2",
+          "path": "seed_s1_b2_kv.f16",
+          "bytes": 25559040,
+          "sha256": "7bcd4d5effa67515a8ec2b0bdd35f90296f1754126a1958b707ba3ab0e1cee1c"
+        },
+        "world3": {
+          "repo": "udgamlabs/TinyRealm-45M",
+          "revision": "a8f2157c3763a4ad2bfb051d840c9ae49bb137c2",
+          "path": "seed_s1_b3_kv.f16",
+          "bytes": 25559040,
+          "sha256": "cd3f590da730d945623681878ad664515a89415619dec3f40e2bb82c4fe788db"
+        }
+      }
     }
   ]
 }

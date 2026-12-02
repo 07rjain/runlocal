@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 enum class LibraryKind(val title: String, val symbol: String) {
-    TEXT("Text", "Aa"), VOICE("Voice", "♫"), IMAGE("Image", "▧"), OCR("OCR", "▤"), TRANSCRIPTION("Transcription", "↯")
+    TEXT("Text", "Aa"), VOICE("Voice", "♫"), IMAGE("Image", "▧"), OCR("OCR", "▤"), TRANSCRIPTION("Transcription", "↯"), WORLD("World", "◎")
 }
 
 data class LibraryEntry(val key: String, val title: String, val kind: LibraryKind,
@@ -99,9 +99,11 @@ class ModelLibraryView(
             card.addView(heading, LayoutParams(-1, -2))
             val actions = LinearLayout(activity).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             actions.addView(label(if (entry.key == selectedKey || selectedKey.startsWith("${entry.key}:")) "Selected in Chat" else "Installed", 11f, muted), LayoutParams(0, -2, 1f))
-            actions.addView(label("Use in Chat  →", 13f, green, true).apply {
+            val useLabel = if (entry.kind == LibraryKind.WORLD) "Open world  →" else "Use in Chat  →"
+            actions.addView(label(useLabel, 13f, green, true).apply {
                 gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(12), 0, dp(12), 0)
-                isClickable = true; isFocusable = true; contentDescription = "Use ${entry.title} in Chat"
+                isClickable = true; isFocusable = true
+                contentDescription = if (entry.kind == LibraryKind.WORLD) "Open ${entry.title}" else "Use ${entry.title} in Chat"
                 setOnClickListener { use(entry) }
             }, LayoutParams(-2, -2))
             card.addView(actions, LayoutParams(-1, -2).apply { topMargin = dp(10) })
