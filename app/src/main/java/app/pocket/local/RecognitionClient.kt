@@ -22,9 +22,16 @@ internal class RecognitionClient(
 ) {
     private var connection: Connection? = null
 
-    fun start(token: String, model: String, source: Uri?, record: Boolean, backend: ProcessingBackend = ProcessingBackend.CPU) {
+    fun start(
+        token: String,
+        model: String,
+        source: Uri?,
+        record: Boolean,
+        backend: ProcessingBackend = ProcessingBackend.CPU,
+        ocrMode: LiteRtOcrMode = LiteRtOcrMode.TEXT
+    ) {
         close()
-        val next = Connection(token, model, source, record, backend)
+        val next = Connection(token, model, source, record, backend, ocrMode)
         connection = next
         try {
             next.bound = context.bindService(Intent(context, RecognitionService::class.java), next, Context.BIND_AUTO_CREATE)
@@ -54,7 +61,8 @@ internal class RecognitionClient(
         val model: String,
         val source: Uri?,
         val record: Boolean,
-        val backend: ProcessingBackend
+        val backend: ProcessingBackend,
+        val ocrMode: LiteRtOcrMode
     ) : ServiceConnection {
         var bound = false
         private var remote: Messenger? = null
@@ -81,6 +89,7 @@ internal class RecognitionClient(
                     putString(RecognitionService.SOURCE, source?.toString())
                     putBoolean(RecognitionService.RECORD, record)
                     putString(RecognitionService.BACKEND, backend.name)
+                    putString(RecognitionService.OCR_MODE, ocrMode.name)
                 }
             })
         }

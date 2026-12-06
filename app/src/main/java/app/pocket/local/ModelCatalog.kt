@@ -89,10 +89,12 @@ internal object ModelCatalog {
                 val spec = recipe.read(id, title, entry.string("license", 120), entry)
                 val processor = when (recipe) {
                     RecipeAdapter.TESSERACT, RecipeAdapter.WOOF -> "CPU"
+                    RecipeAdapter.LITERT_OCR -> "CPU or GPU (LiteRT-LM)"
                     else -> "CPU or GPU (NNAPI)"
                 }
+                val reserve = if (recipe == RecipeAdapter.LITERT_OCR) MODEL_STORAGE_RESERVE else SPEECH_STORAGE_RESERVE
                 CatalogModel(id, recipe.task, title, entry.string("summary", 240), processor, spec.licenseSummary,
-                    spec.modelUrl, spec.downloadBytes, spec.memoryBytes, SPEECH_STORAGE_RESERVE,
+                    spec.modelUrl, spec.downloadBytes, spec.memoryBytes, reserve,
                     entry.flag("experimental"), CatalogSource.Speech(spec))
             } else if (runtime == "builtin" && adapter !in listOf("llama-gguf-v1", "sdxl-v1", QwenThinking.adapter)) {
                 // A newer app can add a built-in adapter without taking old clients' catalog offline.

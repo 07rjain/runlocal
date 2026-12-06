@@ -7,7 +7,10 @@ require(runlocalAbis.isNotEmpty() && runlocalAbis.all { it in listOf("arm64-v8a"
     "runlocal.abis must contain arm64-v8a and/or x86_64"
 }
 
+val distribution = providers.gradleProperty("runlocal.distribution").orElse("github").get()
+require(distribution in listOf("github", "play")) { "runlocal.distribution must be 'github' or 'play'" }
 val releaseRepository = providers.gradleProperty("runlocal.repository").orElse("07rjain/runlocal").get()
+val selfUpdatesEnabled = distribution != "play"
 require(releaseRepository.isEmpty() || Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(releaseRepository))
 val signingPath = providers.environmentVariable("RUNLOCAL_KEYSTORE").orNull
 val blueOutput = layout.buildDirectory.dir("blue-phonemizer")
@@ -20,10 +23,11 @@ android {
         applicationId = "app.pocket.local"
         minSdk = 31
         targetSdk = 36
-        versionCode = 21
-        versionName = "1.0.0-rc15"
+        versionCode = 22
+        versionName = "1.0.0-rc16"
         ndk { abiFilters += runlocalAbis }
         buildConfigField("String", "RELEASE_REPOSITORY", "\"$releaseRepository\"")
+        buildConfigField("boolean", "SELF_UPDATES_ENABLED", selfUpdatesEnabled.toString())
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
@@ -43,11 +47,28 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { buildConfig = true }
+    bundle {
+        abi { enableSplit = true }
+        density { enableSplit = true }
+        language { enableSplit = true }
+    }
     packaging {
         jniLibs.excludes += listOf("**/x86/**", "**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
-        resources.excludes += listOf("DebugProbesKt.bin")
+        resources.excludes += listOf(
+            "DebugProbesKt.bin",
+            "META-INF/*.version",
+            "META-INF/*.kotlin_module",
+            "META-INF/LICENSE*",
+            "META-INF/NOTICE*",
+            "META-INF/AL2.0",
+            "META-INF/LGPL2.1"
+        )
     }
     sourceSets["main"].jniLibs.srcDir(blueOutput.map { it.dir("jni") })
+    if (distribution == "play") {
+        // Merge Play overlay on top of main manifest so self-install permissions are stripped.
+        sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
+    }
     signingConfigs {
         if (signingPath != null) create("distribution") {
             storeFile = file(signingPath)
@@ -91,7 +112,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     implementation(project(":llama-runtime"))
     implementation(files("../third_party/android-adapters/sherpa.aar", "../third_party/android-adapters/tesseract.aar"))
     testImplementation("junit:junit:4.13.2")

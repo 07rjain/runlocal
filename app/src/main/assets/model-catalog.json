@@ -332,6 +332,24 @@
       }
     },
     {
+      "id": "paddleocr-vl-1.6",
+      "runtime": "builtin",
+      "adapter": "litert-ocr-v1",
+      "title": "PaddleOCR-VL 1.6 (INT8)",
+      "summary": "0.9B document OCR for text, tables, formulas, charts and seals in 109 languages (560×560 input).",
+      "license": "Apache 2.0",
+      "experimental": true,
+      "files": {
+        "model": {
+          "repo": "litert-community/PaddleOCR-VL-1.6",
+          "revision": "86b8e3e26fc9767ab77cc0b9ef2cb41dc07fabd5",
+          "path": "PaddleOCR-VL-1.6_decoder_int8.litertlm",
+          "bytes": 1040351232,
+          "sha256": "5d415de3dea5aba24609702418031b5d3c69a4768f830dd5d2dd407f91a77657"
+        }
+      }
+    },
+    {
       "id": "tinyrealm-45m",
       "runtime": "builtin",
       "adapter": "tinyrealm-v1",

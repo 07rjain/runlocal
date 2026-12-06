@@ -26,7 +26,8 @@ class ModelLibraryView(
     filterChanged: (String) -> Unit,
     use: (LibraryEntry) -> Unit,
     more: (LibraryEntry) -> Unit,
-    addModel: () -> Unit
+    addModel: () -> Unit,
+    restoreModels: (() -> Unit)? = null
 ) : LinearLayout(activity) {
     private val ink = 0xff222f27.toInt()
     private val green = 0xff335942.toInt()
@@ -74,6 +75,13 @@ class ModelLibraryView(
                 background = background(0xffe9eee0.toInt()); isClickable = true; isFocusable = true
                 setOnClickListener { addModel() }
             })
+            if (entries.isEmpty() && restoreModels != null) {
+                empty.addView(label("Restore saved models", 13f, green, true).apply {
+                    gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(18), 0, dp(18), 0)
+                    isClickable = true; isFocusable = true
+                    setOnClickListener { restoreModels() }
+                }, LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            }
             addView(empty, LayoutParams(-1, -2).apply { topMargin = dp(12) })
         }
         visible.forEach { entry ->

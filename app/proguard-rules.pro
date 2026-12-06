@@ -1,3 +1,9 @@
+# R8 full mode strips generic Signature metadata unless preserved; Gson requires it for List<T> fields
+# in SavedChat, ModelSetupPlan, SpeechModelSpec, and PhoneLibraryIndex.
+-keepattributes Signature,InnerClasses,EnclosingMethod
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken
+
 -keep class com.google.ai.edge.litertlm.** { *; }
 -keep class app.pocket.local.LocalOrtNative { *; }
 -keep class app.pocket.local.LocalOrtTensor { *; }

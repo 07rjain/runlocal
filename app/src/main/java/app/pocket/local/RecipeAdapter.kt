@@ -29,6 +29,7 @@ internal enum class RecipeAdapter(
     ZIPFORMER("sherpa-zipformer-v1", "sherpa-zipformer-v1", ModelTask.DICTATE, 512, mapOf(
         "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "joiner" to "joiner.onnx", "tokens" to "tokens.txt")),
     TESSERACT("tesseract-lstm-v1", "tesseract-lstm-v1", ModelTask.OCR, 256, mapOf("language" to ".traineddata")),
+    LITERT_OCR("litert-ocr-v1", "litert-ocr-v1", ModelTask.OCR, 1536, mapOf("model" to "model.litertlm")),
     TINYREALM("tinyrealm-v1", WorldModelCatalog.TINYREALM_BACKEND, ModelTask.WORLD, 768, mapOf(
         "model" to "world.onnx",
         "world0" to "seed_0.f16",

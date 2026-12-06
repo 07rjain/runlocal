@@ -69,6 +69,41 @@ jobs:
           Path('dist/SHA256SUMS').write_text(f"{report['sha256']}  {name}\n")
           PY
           python3 scripts/release_notes.py --report dist/INSTALLATION-CHECKS.json --tag "$RELEASE_TAG" --output dist/RELEASE-NOTES.md
+      - name: Build and verify signed Play Store AAB
+        run: |
+          ./gradlew :app:bundleRelease -Prunlocal.abis=arm64-v8a -Prunlocal.distribution=play -Prunlocal.repository="$RELEASE_REPOSITORY" --max-workers=2
+          cp app/build/outputs/bundle/release/app-release.aab "dist/runlocal-${RELEASE_TAG#v}-play.aab"
+          python3 - "dist/runlocal-${RELEASE_TAG#v}-play.aab" <<'PY'
+          import hashlib, subprocess, sys, tempfile, zipfile
+          from pathlib import Path
+          aab = Path(sys.argv[1])
+          with zipfile.ZipFile(aab) as z:
+              names = z.namelist()
+              if not any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in names):
+                  raise SystemExit('Play AAB is unsigned.')
+              manifest = z.read('base/manifest/AndroidManifest.xml')
+              for forbidden in (b'REQUEST_INSTALL_PACKAGES', b'UPDATE_PACKAGES_WITHOUT_USER_ACTION', b'UpdateCheckService'):
+                  if forbidden in manifest:
+                      raise SystemExit(f'Play AAB manifest must not contain {forbidden.decode()}.')
+              with tempfile.TemporaryDirectory() as td:
+                  for name in sorted(n for n in names if n.startswith('base/lib/') and n.endswith('.so')):
+                      p = z.extract(name, td)
+                      out = subprocess.check_output(['readelf', '-lW', p], text=True)
+                      aligns = [line.split()[-1] for line in out.splitlines() if line.strip().startswith('LOAD')]
+                      if not aligns or any(int(a, 16) < 0x4000 for a in aligns):
+                          raise SystemExit(f'{name} is not 16 KB aligned: {aligns}')
+          digest = hashlib.sha256(aab.read_bytes()).hexdigest()
+          Path('dist/PLAY-AAB-SHA256SUMS').write_text(f'{digest}  {aab.name}\n')
+          print(f'Verified signed Play AAB: {aab.name} ({aab.stat().st_size/1048576:.2f} MB) sha256={digest}')
+          PY
+      - name: Upload signed Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: runlocal-${{ github.ref_name }}-play-aab
+          path: |
+            dist/runlocal-*-play.aab
+            dist/PLAY-AAB-SHA256SUMS
+          if-no-files-found: error
       - name: Create reviewable GitHub draft
         env:
           GH_TOKEN: ${{ github.token }}

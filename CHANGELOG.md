@@ -4,6 +4,26 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.0.0-rc16] - 2026-12-06
+
+### Added
+
+- Experimental **PaddleOCR-VL 1.6 (INT8)** vision-language OCR (`litert-ocr-v1` adapter, Apache-2.0) under **Models → Add model → Read text from an image**, with five recognition modes (**Text (OCR)**, **Table**, **Formula (LaTeX)**, **Chart**, **Seal / stamp**), per-model **CPU / GPU** selection, and warm `:ocr` process engine caching without silent GPU-to-CPU fallback.
+- Experimental **TinyRealm-45M** local world model (`tinyrealm-v1` adapter, Apache-2.0) under **Models → Add model → Explore a world**, with a zero-copy native C++17 FP16 ping-pong KV-cache ONNX Runtime engine, four steerable 256×256 worlds, touch steering pad, **Step +1** / **Boost** / **Strafe** / **Reset** controls, per-model **CPU / GPU** selection, and edge-to-edge system bar / cutout insets.
+- **Saved model backups (`ModelVault`)**: automatically keeps verified copies of downloaded models in `Downloads/RunLocalModels/` using Scoped Storage (no extra permissions) so models survive uninstall/reinstall and can be restored offline in one tap via **Models → Saved model backups → Restore saved models**.
+- Play Store bundle support (`-Prunlocal.distribution=play` + split `.aab` configuration) that removes self-update install permissions and splits by ABI, density, and language.
+
+### Changed
+
+- Upgraded **LiteRT-LM** Android runtime from `0.18.1` to `0.19.1` (with versioned delegate cache directory `litert-0.19.1/`) to support multimodal vision-language `.litertlm` OCR exports alongside existing text models.
+- Reduced native binary and bundle size without sacrificing runtime speed: enabled ThinLTO (`-flto=thin`), hidden symbol visibility, constant merging, and zlib-compressed diffusion BPE merge tables while keeping hot CPU kernels (`ggml-cpu`, `pocket_ort`, `pocket_woof`) at `-O3`.
+- Improved TinyRealm-45M native inference efficiency by reusing the pre-allocated ARGB output buffer, using ARMv8 hardware `__fp16` conversion and `xoshiro128++` noise generation, and enabling sequential intra-op thread spinning.
+
+### Known limits
+
+- PaddleOCR-VL 1.6 (INT8) (~992 MB) is experimental and needs full physical-device acceptance across CPU/GPU drivers.
+- Mobile world-model frame rate depends strongly on the device CPU/NPU driver; use **Step +1** or switch to **CPU only** if NNAPI does not initialize. Full physical-device acceptance across all models remains ongoing.
+
 ## [1.0.0-rc15] - 2026-12-01
 
 ### Changed

@@ -39,6 +39,7 @@ class OcrActivity : Activity() {
     private var stopRecording: AtomicBoolean? = null
     private var launchInput: String? = null
     private var statusView: TextView? = null
+    private var ocrMode = LiteRtOcrMode.TEXT
     private val photoDirectory get() = File(cacheDir, "chat-camera")
     private val chatId get() = intent.getStringExtra(CHAT_ID)
     private val recipeId get() = intent.getStringExtra(RECIPE_ID)
@@ -46,6 +47,7 @@ class OcrActivity : Activity() {
     private val recipes by lazy { SpeechModelStore(applicationContext) }
     private val recipe by lazy { recipeId?.let { id -> recipes.recipes().firstOrNull { it.id == id } } }
     private val transcription get() = RecipeAdapter.forBackend(recipe?.backend.orEmpty())?.task == ModelTask.DICTATE
+    private val isLiteRtOcr get() = recipe?.backend == RecipeAdapter.LITERT_OCR.backend
     private val processor get() = ProcessingBackend.fromPreference(intent.getStringExtra(BACKEND))
     private val modelReady get() = if (recipeId == null) MirageModel.supportedAbi && MirageModel.installed(this)
         else recipe?.let(recipes::installed) == true
@@ -55,6 +57,7 @@ class OcrActivity : Activity() {
         pendingPhoto = savedInstanceState?.getString(PHOTO_FILE)
             ?.takeIf { File(it).name == it && it.startsWith("photo-") && it.endsWith(".jpg") }
             ?.let { File(photoDirectory, it) }
+        ocrMode = LiteRtOcrMode.fromName(savedInstanceState?.getString(OCR_MODE) ?: intent.getStringExtra(OCR_MODE))
         show()
         if (savedInstanceState != null) return
         if (recipeId == null && intent.getBooleanExtra(START_DOWNLOAD, false) &&
@@ -105,6 +108,7 @@ class OcrActivity : Activity() {
         message(recipe?.title ?: MirageModel.title, 26f, bold = true)
         message(when {
             transcription -> "Choose a mono 16-bit PCM WAV up to two minutes long. Transcription stays on this phone."
+            isLiteRtOcr -> "Read text, tables, formulas, charts or seals offline (${processor.title})."
             recipe != null -> "Read printed text using the installed language pack."
             else -> "Read printed Latin-script text from a photo. The image is processed on this phone."
         })
@@ -145,6 +149,7 @@ class OcrActivity : Activity() {
             }
         }
         if (modelReady) {
+            if (isLiteRtOcr) action("Mode: ${ocrMode.title}  ▾") { chooseOcrMode() }
             val source = if (transcription) "audio file" else "image"
             action(if (transcript.isEmpty()) "Choose an $source" else "Choose another $source") { chooseFile() }
             if (transcription) action("Record audio") { requestRecording() }
@@ -292,10 +297,16 @@ class OcrActivity : Activity() {
         val startedAt = SystemClock.elapsedRealtime()
         val spec = recipe
         val audio = transcription
-        work(Operation.READ, if (audio) "Transcribing on this phone…" else "Reading image on this phone…", { cancel ->
+        val mode = ocrMode
+        val label = when {
+            audio -> "Transcribing on this phone…"
+            isLiteRtOcr -> "Reading image on this phone (${mode.title.lowercase()})…"
+            else -> "Reading image on this phone…"
+        }
+        work(Operation.READ, label, { cancel ->
             try {
                 if (audio) recognition.transcribe(uri, checkNotNull(spec), cancel, processor)
-                else recognition.readImage(uri, cancel, spec, processor)
+                else recognition.readImage(uri, cancel, spec, processor, mode)
             } finally {
                 ownedFile?.delete()
             }
@@ -357,9 +368,23 @@ class OcrActivity : Activity() {
         super.onStop()
     }
 
+    private fun chooseOcrMode() {
+        val modes = LiteRtOcrMode.entries
+        AlertDialog.Builder(this)
+            .setTitle("OCR mode")
+            .setSingleChoiceItems(modes.map { it.title }.toTypedArray(), modes.indexOf(ocrMode)) { dialog, index ->
+                ocrMode = modes[index]
+                dialog.dismiss()
+                show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingPhoto?.let { outState.putString(PHOTO_FILE, it.name) }
+        outState.putString(OCR_MODE, ocrMode.name)
     }
 
     override fun onDestroy() {
@@ -378,6 +403,7 @@ class OcrActivity : Activity() {
         const val RECIPE_ID = "recognition_recipe_id"
         const val INPUT = "recognition_input"
         const val BACKEND = "recognition_backend"
+        const val OCR_MODE = "recognition_ocr_mode"
         const val TRANSCRIPT = "ocr_transcript"
         private const val FILE_REQUEST = 321
         private const val PHOTO_REQUEST = 322

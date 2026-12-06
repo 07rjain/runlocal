@@ -93,8 +93,21 @@ class ModelDownloadService : Service() {
                                     }
                                 }
                             })
-                        store.installRemote(downloaded, file, plan)
+                        val installed = store.installRemote(downloaded, file, plan)
                         completed += file.size
+                        val vault = ModelVault(this)
+                        if (vault.autoBackupEnabled) {
+                            synchronized(this) {
+                                state.put("state", "verifying").put("bytes", completed).put("total", plan.totalBytes)
+                                    .put("message", "Saving backup copy…")
+                                publish()
+                            }
+                            if (file.role == ModelRole.TEXT) {
+                                ModelStore(this).cached(file)?.let { vault.backupTextModelIfEnabled(it, file.digest) }
+                            } else {
+                                vault.backupImageAssetIfEnabled(installed, plan.family, file.digest)
+                            }
+                        }
                     }
                     state.put("state", "ready").put("message", "Your model is added. Select it in Chat.").put("bytes", plan.totalBytes).put("total", plan.totalBytes)
                 }

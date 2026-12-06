@@ -19,6 +19,7 @@ internal val recognitionWorker = Executors.newSingleThreadExecutor()
 internal class RecognitionEngine(private val context: Context) : AutoCloseable {
     private val recipes = SpeechModelStore(context)
     private val sherpaCache = SherpaRecognizerCache()
+    private val liteRtOcr = LiteRtOcrCache(context.cacheDir)
     private var cachedTessKey: String? = null
     private var cachedTess: TessBaseAPI? = null
 
@@ -86,10 +87,14 @@ internal class RecognitionEngine(private val context: Context) : AutoCloseable {
         uri: Uri,
         cancel: AtomicBoolean,
         spec: SpeechModelSpec?,
-        backend: ProcessingBackend = ProcessingBackend.CPU
+        backend: ProcessingBackend = ProcessingBackend.CPU,
+        ocrMode: LiteRtOcrMode = LiteRtOcrMode.TEXT
     ): String {
-        require(backend == ProcessingBackend.CPU) {
-            "This OCR engine uses CPU processing. Choose CPU only for this model."
+        val isLiteRtOcr = spec?.backend == RecipeAdapter.LITERT_OCR.backend
+        if (!isLiteRtOcr) {
+            require(backend == ProcessingBackend.CPU) {
+                "This OCR engine uses CPU processing. Choose CPU only for this model."
+            }
         }
         if (spec != null) checkRecipe(spec)
         else check(MirageModel.installed(context)) { "Install Mirage before reading an image." }
@@ -110,17 +115,21 @@ internal class RecognitionEngine(private val context: Context) : AutoCloseable {
             output.toByteArray()
         } ?: error("The selected image could not be opened.")
 
+        val maxEdge = if (isLiteRtOcr) LITE_RT_OCR_MAX_EDGE else MirageNative.maxEdge
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(encoded))) { decoder, info, _ ->
             val largest = maxOf(info.size.width, info.size.height)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            if (largest > MirageNative.maxEdge) {
-                val scale = MirageNative.maxEdge.toDouble() / largest
+            if (largest > maxEdge) {
+                val scale = maxEdge.toDouble() / largest
                 decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1),
                     (info.size.height * scale).roundToInt().coerceAtLeast(1))
             }
         }
         return try {
             if (spec != null) {
+                if (isLiteRtOcr) {
+                    return liteRtOcr.read(spec, recipes.file(spec, spec.files.single()), bitmap, ocrMode, backend, cancel)
+                }
                 require(spec.backend == RecipeAdapter.TESSERACT.backend)
                 val tess = tesseractFor(spec)
                 if (cancel.get()) throw CancellationException()
@@ -161,6 +170,7 @@ internal class RecognitionEngine(private val context: Context) : AutoCloseable {
 
     override fun close() {
         sherpaCache.close()
+        liteRtOcr.close()
         cachedTess?.recycle()
         cachedTess = null
         cachedTessKey = null

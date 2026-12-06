@@ -18,6 +18,7 @@ import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.*
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.speech.*
 import android.speech.tts.TextToSpeech
@@ -34,6 +35,7 @@ import org.json.JSONObject
 private const val CHAT_MEDIA_FILE = 324
 private const val CHAT_MEDIA_CAMERA = 325
 private const val CHAT_MEDIA_MIC_PERMISSION = 326
+private const val VAULT_RESTORE_TREE = 327
 private const val CHAT_PHOTO_GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 class MainActivity : Activity() {
@@ -610,11 +612,13 @@ class MainActivity : Activity() {
         }
         panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         add(panel, text("Hold a conversation to delete it.", 11f, muted), top = 12)
-        add(panel, button("App updates", false) { dialog.dismiss(); showUpdateSettings() }, top = 12)
+        if (BuildConfig.SELF_UPDATES_ENABLED) {
+            add(panel, button("App updates", false) { dialog.dismiss(); showUpdateSettings() }, top = 12)
+        }
         add(panel, button("About & device", false) {
             dialog.dismiss()
             val info = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-            notice("RunLocal ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage\n\nModels download from Hugging Face. Conversations and inference stay on this phone.\n\nText: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: native Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI GPU). OCR: Cactus Mirage and Tesseract.")
+            notice("RunLocal ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage\n\nModels download from Hugging Face. Conversations and inference stay on this phone.\n\nText: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: native Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI GPU). OCR: PaddleOCR-VL (LiteRT-LM CPU/GPU), Cactus Mirage, and Tesseract.")
         }, top = 12)
         dialog.setContentView(panel)
         dialog.window?.apply { setBackgroundDrawableResource(android.R.color.transparent); setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1); setGravity(Gravity.START); addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setDimAmount(.35f) }
@@ -622,11 +626,36 @@ class MainActivity : Activity() {
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1)
     }
 
+    private var selectedOcrMode = LiteRtOcrMode.TEXT
+
+    private fun isLiteRtOcrModel(modelKey: String = chat.model): Boolean {
+        if (!modelKey.startsWith("ocr:") || modelKey == RecognitionMode.MIRAGE_KEY) return false
+        val id = modelKey.removePrefix("ocr:")
+        return speechModels.recipes().firstOrNull { it.id == id }?.backend == RecipeAdapter.LITERT_OCR.backend
+    }
+
+    private fun showOcrModePicker() {
+        val modes = LiteRtOcrMode.entries
+        AlertDialog.Builder(this)
+            .setTitle("OCR mode")
+            .setSingleChoiceItems(modes.map { it.title }.toTypedArray(), modes.indexOf(selectedOcrMode)) { dialog, index ->
+                selectedOcrMode = modes[index]
+                dialog.dismiss()
+                render()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun processorSupport(modelKey: String = chat.model): ProcessorSupport {
         val isGguf = modelKey.startsWith("text:") && store.models().any { "text:${it.id}" == modelKey && it.file.extension.equals("gguf", ignoreCase = true) }
         val speechBackend = when {
             modelKey.startsWith("speech:") -> {
                 val id = modelKey.removePrefix("speech:").substringBefore(':')
+                speechModels.recipes().firstOrNull { it.id == id }?.backend
+            }
+            modelKey.startsWith("ocr:") && modelKey != RecognitionMode.MIRAGE_KEY -> {
+                val id = modelKey.removePrefix("ocr:")
                 speechModels.recipes().firstOrNull { it.id == id }?.backend
             }
             else -> null
@@ -904,7 +933,19 @@ class MainActivity : Activity() {
             }
         }
         add(composer, controls)
-        if (!active && installed && processorSupport().supportsGpu) {
+        if (!active && installed && isLiteRtOcrModel()) {
+            val options = row().apply { gravity = Gravity.CENTER }
+            options.addView(text("Mode: ${selectedOcrMode.title} ▾", 12f, green, true).apply {
+                gravity = Gravity.CENTER; minHeight = dp(40); setPadding(dp(10), dp(6), dp(10), dp(4))
+                clickable(this, Color.TRANSPARENT, 12) { showOcrModePicker() }
+            })
+            options.addView(text("·", 12f, muted).apply { setPadding(dp(2), dp(6), dp(2), dp(4)) })
+            options.addView(text("${selectedProcessor().title} ▾", 12f, green, true).apply {
+                gravity = Gravity.CENTER; minHeight = dp(40); setPadding(dp(10), dp(6), dp(10), dp(4))
+                clickable(this, Color.TRANSPARENT, 12) { showProcessorPicker() }
+            })
+            add(composer, options, top = 4)
+        } else if (!active && installed && processorSupport().supportsGpu) {
             add(composer, text("Processor: ${selectedProcessor().title}  ·  Tap to switch", 12f, green, true).apply {
                 gravity = Gravity.CENTER; minHeight = dp(40); setPadding(dp(8), dp(6), dp(8), dp(4))
                 clickable(this, Color.TRANSPARENT, 12) { showProcessorPicker() }
@@ -1004,7 +1045,14 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (destroyed || activeChatMedia !== media) return@runOnUiThread
                 if (result.isFailure) { completeChatRecognition(result.map { "" }); return@runOnUiThread }
-                recognitionClient.start(media.token, media.model, uri, recordingInput, selectedProcessor(media.model))
+                recognitionClient.start(
+                    media.token,
+                    media.model,
+                    uri,
+                    recordingInput,
+                    selectedProcessor(media.model),
+                    if (isLiteRtOcrModel(media.model)) selectedOcrMode else LiteRtOcrMode.TEXT
+                )
             }
         }
     }
@@ -1094,6 +1142,7 @@ class MainActivity : Activity() {
             if (recipeId != null) putExtra(OcrActivity.RECIPE_ID, recipeId)
             if (input != null) putExtra(OcrActivity.INPUT, input.name)
             putExtra(OcrActivity.BACKEND, selectedProcessor(modelKey).name)
+            if (isLiteRtOcrModel(modelKey)) putExtra(OcrActivity.OCR_MODE, selectedOcrMode.name)
         }, OcrActivity.REQUEST)
     }
 
@@ -1186,7 +1235,12 @@ class MainActivity : Activity() {
     private fun showUpdateSettings() {
         if (appUpdater.showProgress()) return
         val updates = UpdateNotifications(this)
-        if (!updates.configured) { notice("App updates", "Automatic updates will be available when the official GitHub release repository is configured. This build has no release server configured."); return }
+        if (!updates.configured) {
+            val message = if (!BuildConfig.SELF_UPDATES_ENABLED) "Updates for this build are delivered through Google Play."
+                else "Automatic updates will be available when the official GitHub release repository is configured. This build has no release server configured."
+            notice("App updates", message)
+            return
+        }
         val panel = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
         add(panel, text("Check for new versions about once a day. Updates download in RunLocal. Android may ask you to allow or confirm installation.", 14f))
         add(panel, CheckBox(this).apply {
@@ -1941,8 +1995,9 @@ class MainActivity : Activity() {
         if (speechDownloading) add(body, button("Pause voice download", false, ::pauseSpeechDownload), top = 8)
         add(body, ModelLibraryView(this, libraryEntries(), chat.model, modelFilter,
             filterChanged = { modelFilter = it; render() }, use = { useLibraryEntry(it) }, more = { manageLibraryEntry(it) },
-            addModel = { showAddModel() }), top = 20)
-        add(body, pickerRow("Files & folders", "Imports, saved locations and discovered models") { showPhoneLibrary() }, top = 24)
+            addModel = { showAddModel() }, restoreModels = { chooseVaultRestoreFolder() }), top = 20)
+        add(body, pickerRow("Saved model backups", "Keep downloaded models in Downloads and restore after reinstall") { showModelBackups() }, top = 24)
+        add(body, pickerRow("Files & folders", "Imports, saved locations and discovered models") { showPhoneLibrary() }, top = 8)
         if (imageStore.assets().isNotEmpty()) add(body, pickerRow("Image components", "Manage bases, encoders and adapters") { showImageFiles() }, top = 8)
         add(body, pickerRow("Phone speech", "Offline dictation & Android voices") {
             AlertDialog.Builder(this).setTitle("Phone speech")
@@ -1995,6 +2050,10 @@ class MainActivity : Activity() {
             data?.data?.let { scanPhoneModels(listOf(it to true)) }
             return
         }
+        if (requestCode == VAULT_RESTORE_TREE) {
+            data?.data?.let { restoreModelsFromVault(it) }
+            return
+        }
         if (requestCode == 301) {
             val selected = mutableListOf<Uri>()
             data?.clipData?.let { clip -> for (i in 0 until clip.itemCount.coerceAtMost(100)) selected.add(clip.getItemAt(i).uri) }
@@ -2003,6 +2062,110 @@ class MainActivity : Activity() {
         }
         val uri = data?.data ?: return
         if (requestCode in 200..202) { handleImageDocument(requestCode, uri); return }
+    }
+
+    private fun showModelBackups() {
+        val vault = ModelVault(this)
+        val panel = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
+        add(panel, text("RunLocal saves verified copies of downloaded models in Downloads/RunLocalModels so they stay on your phone even if you uninstall the app. After reinstalling, tap Restore saved models and pick that folder to recover them offline without re-downloading.", 14f))
+        add(panel, CheckBox(this).apply {
+            text = "Keep model backups in Downloads"
+            setTextColor(ink)
+            minHeight = dp(48)
+            isChecked = vault.autoBackupEnabled
+            setOnCheckedChangeListener { _, checked -> vault.autoBackupEnabled = checked }
+        }, top = 12)
+        add(panel, text("Requires no extra storage permissions. Skips backup automatically if free storage is low.", 12f, muted), top = 4)
+        AlertDialog.Builder(this).setTitle("Saved model backups")
+            .setView(panel)
+            .setPositiveButton("Restore saved models") { _, _ -> chooseVaultRestoreFolder() }
+            .setNeutralButton("Back up installed now") { _, _ -> backupModelsNow() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun chooseVaultRestoreFolder() {
+        if (busy) { toast("Wait for the current operation to finish."); return }
+        val vault = ModelVault(this)
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, vault.initialPickerUri())
+        }
+        runCatching { startActivityForResult(intent, VAULT_RESTORE_TREE) }
+            .onFailure { notice("Could not open folder picker", "Choose the Downloads/RunLocalModels folder using Android’s file picker.") }
+    }
+
+    private fun restoreModelsFromVault(treeUri: Uri) {
+        if (busy) return
+        busy = true
+        busyMessage = "Restoring saved models…"
+        render()
+        worker.execute {
+            val result = runCatching {
+                ModelVault(this).restoreFromTree(treeUri) { step ->
+                    runOnUiThread {
+                        if (!destroyed && busy) {
+                            busyMessage = step
+                            render()
+                        }
+                    }
+                }
+            }
+            runOnUiThread {
+                if (destroyed) return@runOnUiThread
+                busy = false
+                autoSelectModel()
+                render()
+                result.onSuccess { summary ->
+                    val detail = when {
+                        summary.restored > 0 -> "Restored ${summary.restored} ${if (summary.restored == 1) "model" else "models"}: ${summary.names.joinToString()}." +
+                            if (summary.skipped > 0) " (${summary.skipped} already installed)" else ""
+                        summary.skipped > 0 -> "All ${summary.skipped} backed-up models are already installed."
+                        summary.failed > 0 -> "Some backup files were incomplete or failed integrity checks."
+                        else -> "No saved RunLocal model backups were found in that folder. Pick Downloads/RunLocalModels."
+                    }
+                    notice("Restore saved models", detail)
+                }.onFailure { error ->
+                    notice("Restore failed", error.message ?: "Could not read the selected folder.")
+                }
+            }
+        }
+    }
+
+    private fun backupModelsNow() {
+        if (busy) { toast("Wait for the current operation to finish."); return }
+        busy = true
+        busyMessage = "Backing up installed models to Downloads/RunLocalModels…"
+        render()
+        worker.execute {
+            val result = runCatching {
+                ModelVault(this).backupAllInstalled { step ->
+                    runOnUiThread {
+                        if (!destroyed && busy) {
+                            busyMessage = step
+                            render()
+                        }
+                    }
+                }
+            }
+            runOnUiThread {
+                if (destroyed) return@runOnUiThread
+                busy = false
+                render()
+                result.onSuccess { summary ->
+                    val msg = when {
+                        summary.backedUp > 0 -> "Backed up ${summary.backedUp} ${if (summary.backedUp == 1) "model" else "models"} to Downloads/RunLocalModels."
+                        summary.skipped > 0 && summary.failed == 0 -> "All installed models are already backed up in Downloads/RunLocalModels (or skipped due to low free storage)."
+                        summary.failed > 0 -> "Backed up ${summary.backedUp}, skipped ${summary.skipped}, failed ${summary.failed}."
+                        else -> "No installed models to back up yet."
+                    }
+                    notice("Saved model backups", msg)
+                }.onFailure { error ->
+                    notice("Backup failed", error.message ?: "Could not back up models.")
+                }
+            }
+        }
     }
 
     private fun chooseModelFolder() {

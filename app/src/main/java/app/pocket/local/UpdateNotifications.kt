@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
 
 class UpdateNotifications(private val context: Context) {
     private val prefs = context.getSharedPreferences("app-updates", Context.MODE_PRIVATE)
-    val configured get() = ReleaseFeed.validRepository(BuildConfig.RELEASE_REPOSITORY)
+    val configured get() = BuildConfig.SELF_UPDATES_ENABLED && ReleaseFeed.validRepository(BuildConfig.RELEASE_REPOSITORY)
     var enabled: Boolean
         get() = configured && prefs.getBoolean("enabled", true)
         set(value) { prefs.edit().putBoolean("enabled", value).apply(); schedule() }

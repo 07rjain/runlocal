@@ -2,11 +2,11 @@
 
 A small native Android app for chatting with models on your phone. Two tabs: **Chat** and **Models**. No account, analytics, prompt uploads, or cloud inference. Internet is used for requested Hugging Face model setup, the catalog check when browsing for models, and optional daily GitHub release checks. Downloaded models run locally.
 
-**Candidate: 1.0.0-rc15** · Android 12+ · ARM64 phones. Physical-device acceptance is pending. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license. A stable v1 APK release has not been published.
+**Candidate: 1.0.0-rc16** · Android 12+ · ARM64 phones. Physical-device acceptance is pending. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license. A stable v1 APK release has not been published.
 
 ## Use it
 
-Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/releases). From rc13 or later, use **Chat → ☰ → App updates** to download a newer build. For a local development build, install `dist/runlocal-1.0.0-rc15-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
+Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/releases). From rc13 or later, use **Chat → ☰ → App updates** to download a newer build. For a local development build, install `dist/runlocal-1.0.0-rc16-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
 
 1. **Models** is a single installed-model library with All, Text, Voice, Image, OCR and Transcription filters. **Add model** opens the catalog. Pick a task to see available models, storage and RAM fit estimates, and a download action. The catalog installs verified files directly from Hugging Face. Pasting a model link, importing files and connecting folders are available under **Other ways to add a model**. Downloads can use mobile data and support pause and resume.
 2. Tap the model name at the top of **Chat** to select an installed text, voice, image, OCR, or transcription model. The composer adapts to the selected model. Voice replies can be replayed and generated images can be saved. Each image prompt generates a separate image.
@@ -35,13 +35,14 @@ The catalog checks the public GitHub list when opened and keeps the last valid c
 
 | Model type | Current support |
 | --- | --- |
-| Text chat | Compatible `.litertlm` exports through LiteRT-LM 0.18.1 with explicit CPU/GPU choice. Rc10 adds compatible single-file instruct GGUF exports through llama.cpp on CPU. |
+| Text chat | Compatible `.litertlm` exports through LiteRT-LM 0.19.1 with explicit CPU/GPU choice. Rc10 adds compatible single-file instruct GGUF exports through llama.cpp on CPU (with optional OpenCL GPU on ARM64). |
 | Text-to-image | Complete SD 1.x and experimental SDXL Base checkpoints through stable-diffusion.cpp on CPU. |
 | Image-to-image | SD 1.x and experimental SDXL Base with an attached input image. |
 | MOSS Image SFT | Experimental component pipeline and automatic dependency setup for supported LoRAs. Full phone generation has not been verified. |
 | Speech-to-text | Android on-device microphone dictation and experimental Whisper/Zipformer WAV transcription. |
 | Text-to-speech | Android offline voices and experimental Woof, Kitten TTS 2 Pico, BlueV3 English and Kokoro. The APK also includes a Piper adapter for compatible recipes. |
-| OCR | Experimental Cactus Mirage on ARM64 and Tesseract LSTM language packs. Use **Add an image** or **Take a photo** from Chat’s **＋** menu. See [Mirage setup and validation](docs/MIRAGE-OCR.md). |
+| OCR | Experimental **PaddleOCR-VL 1.6 (INT8)** via LiteRT-LM 0.19.1 (`litert-ocr-v1`: text, tables, LaTeX formulas, charts, seals), Cactus Mirage on ARM64, and Tesseract LSTM language packs. Use **Add an image** or **Take a photo** from Chat’s **＋** menu. See [Mirage setup and validation](docs/MIRAGE-OCR.md). |
+| World models | Experimental **TinyRealm-45M** interactive 256×256 local world model (`tinyrealm-v1`) under **Models → Add model → Explore a world**. |
 | Other formats | Video, arbitrary Cactus bundles, `.task`, and arbitrary ONNX graphs require additional runtimes or adapter contracts. |
 
 Arbitrary Hugging Face repositories are not interchangeable. Unsupported architectures, gated/private downloads, multi-shard Diffusers pipelines, and automatic conversion are not implemented. Only reviewed, bundled runtime code executes; downloaded repositories cannot supply executable Python code. Arbitrary speech formats require a compatible adapter and are rejected. Model licenses and access terms apply separately.

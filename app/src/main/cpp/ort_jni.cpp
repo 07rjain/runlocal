@@ -326,11 +326,11 @@ Java_app_pocket_local_WorldNative_step(
             throw std::runtime_error("World output pixel buffer must have 256 x 256 elements.");
         }
         auto* session = reinterpret_cast<runlocal::TinyRealmSession*>(handle);
-        std::vector<uint32_t> pixels(runlocal::TinyRealmSession::kPixels);
-        const float ms = session->step(steer, pitch, throttle, boost, strafe, pixels.data());
+        uint32_t* pixels = session->scratch_argb();
+        const float ms = session->step(steer, pitch, throttle, boost, strafe, pixels);
         env->SetIntArrayRegion(
             argbOut, 0, static_cast<jsize>(runlocal::TinyRealmSession::kPixels),
-            reinterpret_cast<const jint*>(pixels.data()));
+            reinterpret_cast<const jint*>(pixels));
         return ms;
     } catch (const std::exception& e) {
         throw_java(env, e.what());

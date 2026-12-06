@@ -66,6 +66,7 @@ internal class RecognitionService : Service() {
         val record = message.data.getBoolean(RECORD)
         val source = message.data.getString(SOURCE)?.let(Uri::parse)
         val backend = ProcessingBackend.fromPreference(message.data.getString(BACKEND))
+        val ocrMode = LiteRtOcrMode.fromName(message.data.getString(OCR_MODE))
         recognitionWorker.execute {
             val result = runCatching {
                 if (request.cancelled.get()) return@execute
@@ -90,7 +91,7 @@ internal class RecognitionService : Service() {
                     } finally { file.delete() }
                 } else {
                     val uri = checkNotNull(source) { "Choose a file to continue." }
-                    if (mode == RecognitionMode.OCR) engine.readImage(uri, request.cancelled, spec, backend)
+                    if (mode == RecognitionMode.OCR) engine.readImage(uri, request.cancelled, spec, backend, ocrMode)
                     else engine.transcribe(uri, checkNotNull(spec), request.cancelled, backend)
                 }
                 if (!request.cancelled.get()) ModelTimings(this).record(spec?.id ?: "mirage", SystemClock.elapsedRealtime() - started)
@@ -133,6 +134,7 @@ internal class RecognitionService : Service() {
         const val SOURCE = "source"
         const val RECORD = "record"
         const val BACKEND = "backend"
+        const val OCR_MODE = "ocr_mode"
         const val TEXT = "text"
         private const val MAX_RESULT_CHARS = 100_000
     }

@@ -175,6 +175,7 @@ class SpeechModelStore(private val context: Context) {
         val stream = atomic.startWrite()
         try { stream.write(speechReadySignature(spec).toByteArray()); atomic.finishWrite(stream) }
         catch (error: Exception) { atomic.failWrite(stream); throw error }
+        ModelVault(context).backupRecipeIfEnabled(spec)
     }
     fun remove(spec: SpeechModelSpec) {
         withModelLock(spec) {

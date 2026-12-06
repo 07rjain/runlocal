@@ -33,7 +33,10 @@ fun processorSupportFor(modelKey: String, isGguf: Boolean = false, speechBackend
     modelKey.startsWith("transcription:") -> ProcessorSupport(true, "Android NNAPI GPU/NPU (sherpa-onnx)")
     modelKey.startsWith("world:") -> ProcessorSupport(true, "Android NNAPI GPU/NPU (ONNX Runtime)")
     modelKey == RecognitionMode.MIRAGE_KEY -> ProcessorSupport(false, "", "Cactus Mirage uses a prebuilt CPU-only ARM64 library.")
-    modelKey.startsWith("ocr:") -> ProcessorSupport(false, "", "Tesseract LSTM uses CPU processing.")
+    modelKey.startsWith("ocr:") -> when (speechBackend) {
+        RecipeAdapter.LITERT_OCR.backend -> ProcessorSupport(true, "LiteRT-LM GPU delegate")
+        else -> ProcessorSupport(false, "", "Tesseract LSTM uses CPU processing.")
+    }
     else -> ProcessorSupport(false, "", "Select an installed model to configure its processor.")
 }
 
@@ -107,4 +110,4 @@ fun explainTextFailure(error: Throwable, backend: ProcessingBackend): TextFailur
     return TextFailure(summary, action, details)
 }
 
-object TextRuntimeInfo { const val VERSION = "0.18.1" }
+object TextRuntimeInfo { const val VERSION = "0.19.1" }

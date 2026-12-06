@@ -1,6 +1,6 @@
 # Version 1 readiness
 
-The current deliverable is **1.0.0-rc15**, a development candidate with ~2× smaller APK size, native Woof/BlueV3 runtimes, warm session caching, `llama.cpp` KV-cache prefix reuse, and per-model CPU/GPU selection. Physical-device acceptance remains pending.
+The current deliverable is **1.0.0-rc16**, a development candidate with LiteRT-LM 0.19.1 + experimental PaddleOCR-VL 1.6 (INT8) vision OCR (`litert-ocr-v1`), experimental TinyRealm-45M world model support (`tinyrealm-v1`), persistent model backups in `Downloads/RunLocalModels/`, Play Store `.aab` bundle support, ThinLTO/compressed-vocab size reductions, and per-model CPU/GPU selection. Physical-device acceptance remains pending.
 
 ## Implemented for this candidate
 
@@ -13,7 +13,7 @@ The current deliverable is **1.0.0-rc15**, a development candidate with ~2× sma
 - [x] Existing app models, automatic saved-folder scans, persisted-grant adoption, automatic compatible-model choice, and imported-copy reuse.
 - [x] Clear limitations for private Cactus storage and unsupported formats.
 
-- [x] LiteRT-LM 0.18.1 API/compiler upgrade and per-model CPU/GPU selection; separate native engine ownership for each chat/backend.
+- [x] LiteRT-LM 0.19.1 API/compiler upgrade and per-model CPU/GPU selection; separate native engine ownership for each chat/backend.
 
 - [x] Changelog, agent guide, signed-release/draft workflow, release metadata and update checks; consolidated composer and null-assertion cleanup.
 

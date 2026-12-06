@@ -23,6 +23,10 @@ class SpeechAndProcessorTest {
         assertFalse(processorSupportFor("speech:underdog-woof-v1:juno", speechBackend = SpeechModelCatalog.WOOF_BACKEND).supportsGpu)
         assertFalse(processorSupportFor(RecognitionMode.MIRAGE_KEY).supportsGpu)
         assertFalse(processorSupportFor("ocr:tesseract-eng").supportsGpu)
+        assertFalse(processorSupportFor("ocr:tesseract-eng", speechBackend = RecipeAdapter.TESSERACT.backend).supportsGpu)
+        val liteRtOcr = processorSupportFor("ocr:paddleocr-vl-1.6", speechBackend = RecipeAdapter.LITERT_OCR.backend)
+        assertTrue(liteRtOcr.supportsGpu)
+        assertTrue(liteRtOcr.gpuEngine.contains("LiteRT-LM"))
     }
 
     @Test fun voiceModelsShareOneProcessorKeyAcrossVoices() {
@@ -79,5 +83,33 @@ class SpeechAndProcessorTest {
         assertEquals(-1f, clamped.strafe, 0f)
         assertEquals(4, WorldModelCatalog.presets.size)
         assertEquals(listOf("seed_0.f16", "seed_1.f16", "seed_2.f16", "seed_3.f16"), WorldModelCatalog.presets.map { it.fileName })
+    }
+
+    @Test fun liteRtOcrModesAndEngineConfigSeparateCpuAndGpuCaches() {
+        assertEquals("OCR:", LiteRtOcrMode.TEXT.prompt)
+        assertEquals("Table Recognition:", LiteRtOcrMode.TABLE.prompt)
+        assertEquals("Formula Recognition:", LiteRtOcrMode.FORMULA.prompt)
+        assertEquals("Chart Recognition:", LiteRtOcrMode.CHART.prompt)
+        assertEquals("Seal Recognition:", LiteRtOcrMode.SEAL.prompt)
+        assertEquals(LiteRtOcrMode.TABLE, LiteRtOcrMode.fromName("TABLE"))
+        assertEquals(LiteRtOcrMode.TEXT, LiteRtOcrMode.fromName("unknown"))
+        assertEquals(LiteRtOcrMode.TEXT, LiteRtOcrMode.fromName(null))
+
+        val cacheRoot = java.nio.file.Files.createTempDirectory("litert-ocr-test").toFile()
+        try {
+            val model = File(cacheRoot, "model.litertlm")
+            val cpu = liteRtOcrEngineConfig("paddleocr-vl-1.6", model, ProcessingBackend.CPU, cacheRoot)
+            val gpu = liteRtOcrEngineConfig("paddleocr-vl-1.6", model, ProcessingBackend.GPU, cacheRoot)
+            assertEquals(model.absolutePath, cpu.modelPath)
+            assertEquals(LITE_RT_OCR_CONTEXT_TOKENS, cpu.maxNumTokens)
+            assertEquals(1, cpu.maxNumImages)
+            assertNotNull(cpu.visionBackend)
+            assertNotNull(gpu.visionBackend)
+            assertTrue(cpu.cacheDir.orEmpty().contains("litert-${TextRuntimeInfo.VERSION}/ocr/paddleocr-vl-1.6/cpu"))
+            assertTrue(gpu.cacheDir.orEmpty().contains("litert-${TextRuntimeInfo.VERSION}/ocr/paddleocr-vl-1.6/gpu"))
+            assertNotEquals(cpu.cacheDir, gpu.cacheDir)
+        } finally {
+            cacheRoot.deleteRecursively()
+        }
     }
 }

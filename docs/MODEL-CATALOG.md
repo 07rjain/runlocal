@@ -23,6 +23,7 @@ Edit [model-catalog.json on GitHub](https://github.com/07rjain/runlocal/blob/mai
 | `sherpa-whisper-v1` | Matched Whisper `encoder` and `decoder` ONNX plus `tokens` TXT. Set the Whisper language code. |
 | `sherpa-zipformer-v1` | Matched **offline transducer** `encoder`, `decoder` and `joiner` ONNX plus `tokens` TXT. |
 | `tesseract-lstm-v1` | One Tesseract 4/5 LSTM `language` traineddata file. Set its matching language code, such as `eng` or `hin`. |
+| `litert-ocr-v1` | One LiteRT-LM vision OCR `model` (`.litertlm`, LiteRT-LM 0.19.1+) such as PaddleOCR-VL 1.6 INT8. Supports CPU or LiteRT-LM GPU and task prompts (`OCR:`, `Table Recognition:`, `Formula Recognition:`, `Chart Recognition:`, `Seal Recognition:`). |
 
 Whisper and Zipformer use **Chat → ＋ → Transcribe an audio file** for mono 16-bit PCM WAV files up to two minutes. Android dictation remains available from the microphone.
 

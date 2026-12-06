@@ -218,4 +218,18 @@ class ModelCatalogTest {
         assertTrue(spec.voices.isEmpty())
         assertEquals(spec, RecipeAdapter.decode(RecipeAdapter.encode(spec)))
     }
+
+    @Test fun bundledPaddleOcrLiteRtRecipePinsSingleModelAndSupportsCpuOrGpu() {
+        val catalog = ModelCatalog.parse(asset.readText(), strictAdapters = true)
+        val paddle = catalog.single { it.id == "paddleocr-vl-1.6" }
+        assertEquals(ModelTask.OCR, paddle.task)
+        assertEquals("CPU or GPU (LiteRT-LM)", paddle.processor)
+        assertEquals(MODEL_STORAGE_RESERVE, paddle.storageReserve)
+        assertTrue(paddle.experimental)
+        val spec = (paddle.source as CatalogSource.Speech).spec
+        assertEquals(RecipeAdapter.LITERT_OCR.backend, spec.backend)
+        assertEquals(listOf("model.litertlm"), spec.files.map { it.localPath })
+        assertTrue(spec.voices.isEmpty())
+        assertEquals(spec, RecipeAdapter.decode(RecipeAdapter.encode(spec)))
+    }
 }

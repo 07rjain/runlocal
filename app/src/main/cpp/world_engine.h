@@ -18,8 +18,14 @@
 
 namespace runlocal {
 
-// IEEE-754 binary32 -> binary16 (round-to-nearest-even).
+// IEEE-754 binary32 -> binary16 (hardware fcvtn on ARM64 when available, exact round-to-nearest-even fallback).
 inline uint16_t float_to_f16(float value) {
+#if defined(__aarch64__) && defined(__ARM_FP16_FORMAT_IEEE)
+    __fp16 h = static_cast<__fp16>(value);
+    uint16_t out = 0;
+    std::memcpy(&out, &h, sizeof(out));
+    return out;
+#else
     uint32_t bits = 0;
     std::memcpy(&bits, &value, sizeof(bits));
     const uint32_t sign = (bits >> 16) & 0x8000u;
@@ -59,6 +65,7 @@ inline uint16_t float_to_f16(float value) {
         }
     }
     return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | half_mant);
+#endif
 }
 
 // IEEE-754 binary16 -> binary32.
@@ -112,6 +119,39 @@ inline uint8_t f16_to_u8(uint16_t h) {
     return f16_to_u8_lut()[h];
 }
 
+// Compact, fast xoshiro128++ PRNG (16-byte state vs 2.5 KB for mt19937).
+struct FastRng {
+    uint32_t s[4] = {0x9E3779B9u, 0x243F6A88u, 0xB7E15162u, 0xDEADCAFEu};
+
+    void seed(uint32_t value) {
+        uint64_t x = static_cast<uint64_t>(value) + 0x9E3779B97F4A7C15ULL;
+        for (int i = 0; i < 4; ++i) {
+            x += 0x9E3779B97F4A7C15ULL;
+            uint64_t z = x;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+            s[i] = static_cast<uint32_t>((z ^ (z >> 31)) & 0xFFFFFFFFu);
+        }
+        if ((s[0] | s[1] | s[2] | s[3]) == 0) s[0] = 1u;
+    }
+
+    static inline uint32_t rotl(uint32_t x, int k) {
+        return (x << k) | (x >> (32 - k));
+    }
+
+    inline uint32_t next() {
+        const uint32_t result = rotl(s[0] + s[3], 7) + s[0];
+        const uint32_t t = s[1] << 9;
+        s[2] ^= s[0];
+        s[3] ^= s[1];
+        s[1] ^= s[2];
+        s[0] ^= s[3];
+        s[2] ^= t;
+        s[3] = rotl(s[3], 11);
+        return result;
+    }
+};
+
 // TinyRealm-45M native ONNX Runtime session with zero-copy ping-pong FP16 KV caches.
 class TinyRealmSession {
 public:
@@ -138,9 +178,10 @@ public:
         noise_buf_(kNoiseElems),
         action_buf_(kActionElems),
         rgb_buf_(kRgbElems),
+        argb_buf_(kPixels),
         k_buf_{std::vector<uint16_t>(kKvElems), std::vector<uint16_t>(kKvElems)},
-        v_buf_{std::vector<uint16_t>(kKvElems), std::vector<uint16_t>(kKvElems)},
-        rng_(0x5EED1234u) {
+        v_buf_{std::vector<uint16_t>(kKvElems), std::vector<uint16_t>(kKvElems)} {
+        rng_.seed(0x5EED1234u);
         OrtSessionOptions* opts = nullptr;
         check(api_->CreateSessionOptions(&opts), "ORT CreateSessionOptions");
         struct OptsReleaser {
@@ -152,8 +193,14 @@ public:
         const int clamped = threads < 1 ? 2 : (threads > 8 ? 8 : threads);
         check(api_->SetIntraOpNumThreads(opts, clamped), "ORT SetIntraOpNumThreads");
         check(api_->SetInterOpNumThreads(opts, 1), "ORT SetInterOpNumThreads");
+        check(api_->SetSessionExecutionMode(opts, ORT_SEQUENTIAL), "ORT ExecutionMode");
         check(api_->SetSessionGraphOptimizationLevel(opts, ORT_ENABLE_ALL), "ORT OptLevel");
         check(api_->EnableMemPattern(opts), "ORT MemPattern");
+        // Keep intra-op worker threads hot between consecutive world frames for steadier frame pacing.
+        if (api_->AddSessionConfigEntry) {
+            OrtStatus* cfg = api_->AddSessionConfigEntry(opts, "session.intra_op.allow_spinning", "1");
+            if (cfg) api_->ReleaseStatus(cfg);
+        }
 
         if (use_gpu) {
             if (!append_nnapi) {
@@ -197,7 +244,6 @@ public:
             release_resources();
             throw;
         }
-        // Touch LUT once during session open so first frame is fast.
         (void)f16_to_u8_lut();
     }
 
@@ -207,6 +253,8 @@ public:
 
     TinyRealmSession(const TinyRealmSession&) = delete;
     TinyRealmSession& operator=(const TinyRealmSession&) = delete;
+
+    uint32_t* scratch_argb() { return argb_buf_.data(); }
 
     void load_seed(const std::string& seed_path, uint32_t rng_seed = 0) {
         std::ifstream in(seed_path, std::ios::binary | std::ios::ate);
@@ -264,15 +312,15 @@ private:
 
     void fill_normal_noise() {
         constexpr float kTwoPi = 6.28318530717958647692f;
-        // Convert uniform 32-bit integers to (0, 1] for u1 and [0, 1) for u2.
         constexpr float kInv2p32 = 2.3283064365386963e-10f;
+        uint16_t* dst = noise_buf_.data();
         for (size_t i = 0; i < kNoiseElems; i += 2) {
-            const float u1 = (static_cast<float>(rng_()) + 0.5f) * kInv2p32;
-            const float u2 = static_cast<float>(rng_()) * kInv2p32;
+            const float u1 = (static_cast<float>(rng_.next()) + 0.5f) * kInv2p32;
+            const float u2 = static_cast<float>(rng_.next()) * kInv2p32;
             const float r = std::sqrt(-2.0f * std::log(u1));
             const float theta = kTwoPi * u2;
-            noise_buf_[i] = float_to_f16(r * std::cos(theta));
-            noise_buf_[i + 1] = float_to_f16(r * std::sin(theta));
+            dst[i] = float_to_f16(r * std::cos(theta));
+            dst[i + 1] = float_to_f16(r * std::sin(theta));
         }
     }
 
@@ -298,7 +346,7 @@ private:
         const auto t1 = std::chrono::steady_clock::now();
         cur_ = next;
 
-        const auto& lut = f16_to_u8_lut();
+        const uint8_t* lut = f16_to_u8_lut().data();
         const uint16_t* r_plane = rgb_buf_.data();
         const uint16_t* g_plane = rgb_buf_.data() + kPixels;
         const uint16_t* b_plane = rgb_buf_.data() + kPixels * 2;
@@ -334,10 +382,11 @@ private:
     std::vector<uint16_t> noise_buf_;
     std::vector<uint16_t> action_buf_;
     std::vector<uint16_t> rgb_buf_;
+    std::vector<uint32_t> argb_buf_;
     std::vector<uint16_t> k_buf_[2];
     std::vector<uint16_t> v_buf_[2];
 
-    std::mt19937 rng_;
+    FastRng rng_;
     int cur_ = 0;
     bool seed_loaded_ = false;
 };

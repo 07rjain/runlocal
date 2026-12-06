@@ -1,4 +1,4 @@
-// LiteRT-LM 0.18.1 ships Kotlin 2.4 metadata; use a compatible shrinker.
+// LiteRT-LM 0.19.1 ships Kotlin 2.4 metadata; use a compatible shrinker.
 buildscript {
     repositories { google(); mavenCentral() }
     dependencies { classpath("com.android.tools:r8:9.1.31") }

@@ -5,7 +5,7 @@ Read README.md, CHANGELOG.md and V1-READINESS.md before changing release behavio
 ## Stack and architecture
 
 - Kotlin 2.3.20, R8 9.1.31 override (LiteRT dependency Kotlin 2.4 metadata), Android Gradle Plugin 8.13.2, Gradle wrapper 8.13; Java 21 build/test runtime, Java 17 bytecode target. Android 12/API 31 minimum, target/compile API 36. Native Android Views; no Compose/React Native migration is implied.
-- LiteRT-LM Android 0.18.1 for text; CPU or GPU selected per model. JNI stable-diffusion.cpp + GGML for images, CPU-only. Exact native revisions: native-deps.lock; run scripts/bootstrap-native.sh. NDK 28.2.13676358, CMake 3.22.1.
+- LiteRT-LM Android 0.19.1 for text and multimodal vision OCR (`litert-ocr-v1`); CPU or GPU selected per model. JNI stable-diffusion.cpp + GGML for images, CPU or OpenCL GPU. Exact native revisions: native-deps.lock; run scripts/bootstrap-native.sh. NDK 28.2.13676358, CMake 3.22.1.
 - llama.cpp provides CPU GGUF chat with a separate pinned GGML build. Sherpa-ONNX provides downloaded voice and transcription. Tesseract and Mirage provide offline OCR. BlueV3's pronunciation frontend builds with Rust and the Android toolchain.
 - MainActivity: view construction/lifecycle, chat coordination, offline Android speech. LocalEngine/LiteRtTextSession: serial native lifecycle and typed model conversations. ChatRepository: atomic per-chat files and idempotent reply completion. ModelStore/ImageStore: private model copies and persisted setup/job state. PhoneModelLibrary/Scanner: SAF grants, bounded discovery, preserved originals. Download/image foreground services run in separate processes.
 - ReleaseFeed: strict same-repository GitHub release parsing, stable by default with explicit candidate opt-in. UpdateNotifications: optional daily JobScheduler checks and notification. Never send chats, prompts, images, model files or identifiers to an update endpoint.
@@ -27,6 +27,24 @@ Read README.md, CHANGELOG.md and V1-READINESS.md before changing release behavio
 - Use the adapter IDs, file roles and publishing steps in [the catalog guide](docs/MODEL-CATALOG.md). Confirm the exact model export, runtime contract, license and attribution. Container extensions alone cannot establish compatibility. Keep executable code and native libraries inside reviewed app builds.
 - Add an adapter ID for a new inference contract. Include a pinned reference model, runtime and ABI limits, validation tests and offline inference checks. Use existing Chat and Models entry points, serial inference ownership, and the app's privacy guarantees. Preserve existing installed model identities and history.
 - Run catalog validation before editing GitHub `main`. An Android compile or host inference pass supports an experimental listing. Record successful runs on the target phone before claiming phone acceptance.
+
+### Adapters bundled in rc16
+
+| Task | Catalog contract | Shipped listing or limit |
+| --- | --- | --- |
+| Chat | `litert-lm` runtime | Compatible `.litertlm` exports. Qwen3 0.6B and LFM3 1.7B are listed. GPU use depends on the export and phone. |
+| Chat | `litert-qwen3-thinking-v1` adapter | Qwen3 0.6B Thinking with thought channel stored separately from answer text. |
+| Chat | `llama-gguf-v1` adapter | Complete single-file instruct GGUF with a supported chat template. Qwen2.5 0.5B is listed. CPU or OpenCL GPU. |
+| Images | `sd15` runtime and `sdxl-v1` adapter | Stable Diffusion 1.5 and SDXL Base checkpoints for text-to-image and image-to-image. CPU or OpenCL GPU. |
+| Text-to-speech | `woof-v1`, `kitten-pico-en-v1`, `bluev3-en-v1`, `sherpa-kokoro-v1` | Woof Juno/Mira, Kitten TTS 2 Pico English, BlueV3 Noa, and Kokoro INT8 are listed. |
+| Text-to-speech | `sherpa-piper-v1` | Adapter bundled. Listing requires a pinned, compatible Piper model, tokens, and pronunciation lexicon. |
+| Transcription | `sherpa-whisper-v1`, `sherpa-zipformer-v1` | Whisper Tiny English and Zipformer Small English are listed. Input is mono 16-bit PCM WAV up to two minutes. |
+| OCR | `tesseract-lstm-v1`, `litert-ocr-v1` | Tesseract LSTM language packs (English, Hindi) and experimental PaddleOCR-VL 1.6 (INT8) via LiteRT-LM 0.19.1 (text, table, formula, chart, seal modes). |
+| World | `tinyrealm-v1` | Experimental TinyRealm-45M 256×256 action-conditioned local world model via native ONNX Runtime (CPU or NNAPI). |
+
+Fixed built-in listings use `"runtime": "builtin"` and the IDs `mirage` (Cactus Mirage OCR on ARM64), `underdog-woof-v1`, `kitten-2-pico-en-int4`, and `android-dictation`. Keep those IDs for existing installations. Android offline read-aloud uses system voices. The experimental MOSS Image SFT pipeline has a separate setup flow for a matching base and LoRA.
+
+Refresh compatible recipes in **Models → Add model → Refresh catalog**. Update this inventory and the changelog when a release adds or changes an adapter. Ordinary catalog listing edits can ship from GitHub independently.
 
 The rc14 `litert-qwen3-thinking-v1` adapter uses LiteRT-LM with a Qwen3 ChatML template and the runtime's thought channel. Persist the installed adapter with its model. Store reasoning separately from answer text and replay only the answers. Keep the thinking export experimental until device acceptance.
 
