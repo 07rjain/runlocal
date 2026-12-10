@@ -1,0 +1,132 @@
+name: Publish to Google Play
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published GitHub release tag (e.g. v1.0.0)'
+        required: true
+        type: string
+      track:
+        description: 'Google Play track'
+        required: true
+        default: internal
+        type: choice
+        options:
+          - internal
+          - alpha
+          - beta
+          - production
+      status:
+        description: 'Google Play release status'
+        required: true
+        default: draft
+        type: choice
+        options:
+          - draft
+          - completed
+permissions:
+  contents: read
+concurrency:
+  group: play-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  publish-play:
+    environment: play-store
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve release target
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          EVENT_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_TRACK: ${{ inputs.track }}
+          INPUT_STATUS: ${{ inputs.status }}
+          HAS_PLAY_SECRET: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            tag="$INPUT_TAG"
+            track="$INPUT_TRACK"
+            status="$INPUT_STATUS"
+          else
+            tag="$EVENT_TAG"
+            track="internal"
+            if [[ "$EVENT_PRERELEASE" == "true" ]]; then
+              status="completed"
+            else
+              status="draft"
+            fi
+          fi
+          {
+            echo "tag=$tag"
+            echo "track=$track"
+            echo "status=$status"
+            echo "configured=$HAS_PLAY_SECRET"
+          } >> "$GITHUB_OUTPUT"
+          echo "Target tag=$tag track=$track status=$status play_secret_configured=$HAS_PLAY_SECRET"
+
+      - name: Skip when Play service account is not configured
+        if: steps.resolve.outputs.configured != 'true'
+        run: |
+          echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set in the 'play-store' GitHub environment."
+          echo "Configure it per docs/PLAY-STORE-RELEASE.md to enable automatic GitHub Release -> Google Play uploads."
+
+      - name: Download and verify Play AAB from GitHub Release
+        if: steps.resolve.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          mkdir -p dist/whatsnew
+          gh release download "$TAG" --repo "${{ github.repository }}" \
+            --pattern 'runlocal-*-play.aab' \
+            --pattern 'PLAY-AAB-SHA256SUMS' \
+            --dir dist
+          (cd dist && sha256sum -c PLAY-AAB-SHA256SUMS)
+          python3 - dist/runlocal-*-play.aab <<'PY'
+          import sys, zipfile
+          from pathlib import Path
+          aab = Path(sys.argv[1])
+          with zipfile.ZipFile(aab) as z:
+              names = z.namelist()
+              if not any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in names):
+                  raise SystemExit('Play AAB is unsigned.')
+              manifest = z.read('base/manifest/AndroidManifest.xml')
+              for forbidden in (b'REQUEST_INSTALL_PACKAGES', b'UPDATE_PACKAGES_WITHOUT_USER_ACTION', b'RECEIVE_BOOT_COMPLETED', b'UpdateCheckService'):
+                  if forbidden in manifest:
+                      raise SystemExit(f'Play AAB manifest contains forbidden entry: {forbidden.decode()}')
+              for dex_name in (n for n in names if n.startswith('base/dex/') and n.endswith('.dex')):
+                  dex_bytes = z.read(dex_name)
+                  for sym in (b'PackageInstaller', b'ACTION_MANAGE_UNKNOWN_APP_SOURCES', b'canRequestPackageInstalls', b'UpdateInstaller', b'AppUpdateDialog', b'UpdateCheckService'):
+                      if sym in dex_bytes:
+                          raise SystemExit(f'Play AAB {dex_name} contains self-update symbol: {sym.decode()}')
+          print(f'Verified {aab.name} ({aab.stat().st_size/1048576:.2f} MB) for Google Play upload.')
+          PY
+          gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq '.body' > dist/raw-notes.txt
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          text = Path('dist/raw-notes.txt').read_text(encoding='utf-8')
+          text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+          lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith(('APK SHA-256:', 'Signing certificate SHA-256:'))]
+          summary = '\n'.join(lines)
+          if len(summary) > 495:
+              summary = summary[:492].rstrip() + '…'
+          Path('dist/whatsnew/whatsnew-en-US').write_text(summary or 'Bug fixes and improvements.', encoding='utf-8')
+          PY
+
+      - name: Upload AAB to Google Play
+        if: steps.resolve.outputs.configured == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: app.pocket.local
+          releaseFiles: dist/runlocal-*-play.aab
+          track: ${{ steps.resolve.outputs.track }}
+          status: ${{ steps.resolve.outputs.status }}
+          whatsNewDirectory: dist/whatsnew
+          inAppUpdatePriority: 2

@@ -1,0 +1,126 @@
+# Google Play Store Release Guide
+
+This guide covers every Google Play Console requirement, store listing field, policy declaration, and automated upload step for **RunLocal** (`app.pocket.local`).
+
+---
+
+## 1. End-to-End Release Pipeline
+
+RunLocal uses a two-stage pipeline: **`code → GitHub → GitHub Release → Google Play → user download`**.
+
+1. **Bump version & changelog:** Increment `versionCode` and update `versionName` in `app/build.gradle.kts`, and add a matching section to `CHANGELOG.md`.
+   - Use `-rcN` (e.g. `1.0.0-rc17`) for Internal/Closed Testing candidates.
+   - Drop `-rcN` (e.g. `1.0.0`) only after completing physical-device acceptance in `V1-READINESS.md`.
+2. **Tag & build draft:** Push `main` and push an annotated tag `v<versionName>`.
+   - `.github/workflows/release.yml` runs unit tests, lint, builds the signed Play `.aab` (`-Prunlocal.distribution=play`) with native `SYMBOL_TABLE` debug symbols, verifies 16 KB alignment, verifies zero self-update permissions/bytecode in the manifest & DEX, and creates a **draft GitHub Release** containing `runlocal-<version>-play.aab` and `PLAY-AAB-SHA256SUMS`.
+3. **Publish GitHub Release → Automatic Play Upload:**
+   - Review the draft on GitHub Releases and click **Publish release**.
+   - `.github/workflows/play-release.yml` triggers automatically on `release: published`, downloads and SHA-256 verifies `runlocal-<version>-play.aab`, and uploads it to Google Play Console (`internal` track: `completed` for prereleases, `draft` for stable releases).
+   - You can also run **Actions → Publish to Google Play → Run workflow** to push any published GitHub release tag to `internal`, `alpha` (Closed Testing), `beta`, or `production`.
+
+### One-Time Play Console & GitHub Setup
+
+1. **Create the app in Google Play Console:** Package name `app.pocket.local`, Free app, Personal or Organization developer account (see Underdog Woof note below).
+2. **Play App Signing:**
+   - Recommended: Let Google Play manage the **App Signing Key** and use your CI keystore as the **Upload Key**.
+   - Existing direct-APK testers switching to Play Store uninstall once and restore all downloaded models offline in one tap via **Models → Saved model backups → Restore saved models** (`Downloads/RunLocalModels/`).
+   - Upload the very first `.aab` (`runlocal-<version>-play.aab` from the GitHub Release) manually to the **Internal testing** track in Play Console (Google Play requires the first release to be created manually before API uploads work).
+3. **Create a Google Play API Service Account:**
+   - In Google Cloud Console, create a service account with a JSON key.
+   - In Play Console → **Users and permissions → Invite new users**, grant that service account **Release to testing tracks** (and **Manage production releases** if you want workflow promotion to Production) for `app.pocket.local`.
+4. **Configure the `play-store` GitHub environment:**
+   - In GitHub → **Settings → Environments**, create a protected environment named `play-store`.
+   - Add secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` containing the service account JSON key.
+
+---
+
+## 2. Store Listing Copy (Ready to Paste)
+
+- **App name (≤30 chars):** `RunLocal — Offline On-Device AI` *(or `RunLocal`)*
+- **Short description (≤80 chars):**
+  > Run private AI models offline on your phone: chat, images, OCR, voice & more.
+  *(77 chars)*
+
+- **Full description (≤4000 chars):**
+  ```text
+  RunLocal lets you run open-weight AI models directly on your Android phone — completely offline once downloaded, with no account, no cloud API, and no tracking.
+
+  WHAT YOU CAN RUN LOCALLY
+  • Private Chat: Run compact LiteRT-LM and GGUF language models (including Qwen3 0.6B, Qwen3 0.6B Thinking with expandable reasoning, LFM3 1.7B, and Qwen2.5 0.5B) right on your device.
+  • Image Generation & Editing: Create images from text or transform an existing photo using Stable Diffusion 1.5 or SDXL Base checkpoints.
+  • Document OCR: Extract text, tables, formulas, charts, and seals from photos with PaddleOCR-VL 1.6, Cactus Mirage, or Tesseract language packs.
+  • Offline Voice & Transcription: Synthesize natural speech locally with Underdog Woof, Kitten TTS 2 Pico, BlueV3, or Kokoro, and transcribe short audio recordings with Whisper Tiny or Zipformer Small.
+  • Interactive Local World Model: Explore experimental real-time 256×256 steerable worlds with TinyRealm-45M.
+
+  BUILT FOR CONTROL & PRIVACY
+  • 100% On-Device Inference: Your chats, prompts, photos, audio recordings, and generated outputs stay on your phone.
+  • Per-Model CPU / GPU Selection: Choose CPU or GPU processing individually for each model, with explicit error reporting and no silent cloud fallback.
+  • Verified Downloads & Offline Backups: Models download directly from Hugging Face with SHA-256 verification and optional local backups in Downloads/RunLocalModels/ so you never lose large downloads across reinstalls.
+  • Open Source: Licensed under Apache-2.0 with full third-party notices included in-app.
+
+  NOTES & ATTRIBUTION
+  • No model weights are bundled inside the app; choose and download only the models you want under Models → Add model.
+  • Performance and GPU compatibility depend on your phone’s RAM, SoC, and drivers (Android 12+ ARM64 required; 6–8 GB+ RAM recommended for larger models).
+  • Outputs are generated locally by third-party open-weight models and may be inaccurate.
+  • Optional speech synthesis supports Voice by Underdog Woof (https://underdog.ai), available for non-commercial use under the Underdog Non-Commercial License 1.0 when downloaded by the user.
+  ```
+
+- **Store Graphics (generated in `docs/play-store/`):**
+  - App icon (`512×512` PNG): [`docs/play-store/icon-512.png`](play-store/icon-512.png)
+  - Feature graphic (`1024×500` PNG): [`docs/play-store/feature-graphic-1024x500.png`](play-store/feature-graphic-1024x500.png)
+  - Phone screenshots: Capture 4–6 vertical screenshots on a physical ARM64 phone (Chat with Qwen3 0.6B Thinking reasoning expanded, Models catalog, PaddleOCR-VL document scan, Image generation result, TinyRealm-45M world view).
+
+---
+
+## 3. Policy Declarations (Copy-Paste Reference)
+
+### Privacy Policy URL
+- **URL:** `https://07rjain.github.io/runlocal/privacy.html`
+- Published automatically from [`website/privacy.html`](../website/privacy.html) via GitHub Pages (`.github/workflows/pages.yml`) and linked inside the app under **Chat → ☰ → About & device → Privacy policy ↗**.
+
+### Data Safety Form
+- **Does your app collect or share any of the required user data types?** → **No**
+- **Explanation (if prompted):** RunLocal contains no analytics, ads, crash-reporting SDKs, or user accounts. All inference (text, image, OCR, speech, transcription, world generation) runs locally on the device. Optional user-initiated model downloads connect directly to Hugging Face (`huggingface.co`), and tapping *Refresh catalog* reads the public JSON catalog from GitHub (`07rjain/runlocal`). No prompts, conversations, photos, audio, or personal identifiers are transmitted.
+
+### AI-Generated Content Declaration
+- **Does your app include AI-generated content features?** → **Yes** (on-device text chat and image generation using user-downloaded third-party open-weight models).
+- **In-app safeguards & reporting:**
+  - Every completed AI-generated text reply and generated image includes an in-app **Report output** (flag) action allowing users to immediately remove the output from their device or report a model/app issue on GitHub Issues without automatically uploading private prompts.
+  - **About & device** and the Privacy Policy clearly disclose that outputs are generated locally by third-party open-weight models and may be inaccurate.
+  - Keep all store listing text, screenshots, and demo prompts strictly safe-for-work.
+
+### Foreground Service (`FGS`) Declarations & Demo Videos
+Play Console requires a written justification and a short (~15–30 s) screen-recording video for each declared FGS type:
+
+1. **`FOREGROUND_SERVICE_DATA_SYNC`** (`ModelDownloadService`)
+   - **Justification:** Used solely when the user explicitly initiates downloading large (100 MB – 3.9 GB) open-weight AI model files from Hugging Face and verifying their SHA-256 digests so downloads survive brief app switching and show live progress with an explicit **Pause** notification action. Implements `Service.onTimeout()` cleanly.
+   - **Demo video steps:** Open **Models → Add model → Qwen3 0.6B → Install** → pull down the Android notification shade showing `RunLocal · model setup` with live progress and the **Pause** button → tap **Pause** to show the service stopping cleanly.
+
+2. **`FOREGROUND_SERVICE_MEDIA_PROCESSING`** (`ImageGenerationService`)
+   - **Justification:** Used solely when the user explicitly starts on-device Stable Diffusion image generation or image-to-image transformation in an isolated native process (`:image`), which can take 30 seconds to several minutes on mobile CPU/GPU. Displays live step progress with an explicit **Cancel** notification action and implements `Service.onTimeout()` cleanly.
+   - **Demo video steps:** Select **Stable Diffusion 1.5** in Chat → send a short prompt (e.g., *"A calm mountain lake at sunrise"*) → pull down the notification shade showing `RunLocal · local image generation · step X of 20` with the **Cancel** button → return to Chat to show the generated image.
+
+### Content Rating (IARC), Target Audience & App Access
+- **Target audience:** Select **13–15, 16–17, and 18+** (or **18+** only). **Do not** select any age group under 13.
+- **Content Rating (IARC):** Complete the questionnaire accurately as a utility/AI tool with local generative AI (unfiltered third-party open-weight models downloaded by the user); expect **Teen / 12+ / 16+** depending on region.
+- **App Access (Reviewer instructions):**
+  > No account or login is required. All features run offline once a model is downloaded. To test quickly: open the **Models** tab → **Add model** → download **Tesseract · English** (~4 MB, instant OCR test) or **Qwen3 0.6B** (~347 MB, offline text chat), then select it at the top of the **Chat** tab.
+
+---
+
+## 4. License & Attribution Checklist
+
+- **Underdog Woof ([`UNDERDOG-WOOF-LICENSE`](../app/src/main/assets/licenses/UNDERDOG-WOOF-LICENSE)):** Non-Commercial License 1.0. Because RunLocal is a free, non-monetized open-source app and does not bundle Woof weights (users optionally download them), keep the `"Voice by Underdog Woof"` attribution in both the Play Store description and in-app. If you ever publish under a for-profit company account or monetize RunLocal, either obtain a commercial license from `license@conway.tech` or exclude Woof from the Play build.
+- **In-app open-source notices:** All bundled licenses under `app/src/main/assets/licenses/` are viewable offline via **Chat → ☰ → About & device → Open-source licenses**.
+
+---
+
+## 5. Pre-Production Rollout Checklist
+
+- [ ] Verify `https://07rjain.github.io/runlocal/privacy.html` loads over HTTPS after pushing `main`.
+- [ ] Complete physical ARM64 phone acceptance in [`V1-READINESS.md`](../V1-READINESS.md) (CPU/GPU chat, image generation, OCR, speech/transcription, world model, low-RAM & thermal checks).
+- [ ] Capture 4–6 clean phone screenshots and the 2 short FGS demo videos.
+- [ ] Upload the first signed `runlocal-<version>-play.aab` to Play Console **Internal testing** and inspect the automated **Pre-Launch Report** for any crashes, ANRs, or layout/inset warnings.
+- [ ] Configure the `play-store` GitHub environment + `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret so subsequent published GitHub Releases upload automatically.
+- [ ] If using a personal Google Play account created after November 2023, run **Closed testing** with at least **12 opted-in testers for 14 continuous days** before applying for Production access.
+- [ ] Bump `versionName` to stable `1.0.0` (dropping `-rcN`), tag `v1.0.0`, publish the GitHub Release, and promote to **Production**.

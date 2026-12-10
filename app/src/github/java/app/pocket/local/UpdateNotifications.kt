@@ -75,7 +75,7 @@ class UpdateNotifications(private val context: Context) {
             .setAction(OPEN_UPDATES)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        manager.notify(64, Notification.Builder(context, "app-updates").setSmallIcon(R.drawable.ic_pocket)
+        manager.notify(64, Notification.Builder(context, "app-updates").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("RunLocal ${update.versionName} is available")
             .setContentText(if (update.prerelease) "Experimental release candidate. Tap to update." else "Tap to update RunLocal.")
             .setContentIntent(open).setAutoCancel(true).build())

@@ -1,22 +1,25 @@
 # Releasing RunLocal
 
-The release workflow creates a **draft** for review. The selected repository is https://github.com/07rjain/runlocal and the application license is Apache-2.0. The source is published in that repository; experimental APK releases are published as GitHub prereleases. CI cannot establish actual phone inference; complete V1-READINESS.md before stable v1.
+RunLocal follows a two-stage release pipeline: **`code → GitHub → GitHub Release → Google Play → user download`**.
+
+The build workflow (`.github/workflows/release.yml`) creates a **draft GitHub Release** for review, and publishing that GitHub Release triggers `.github/workflows/play-release.yml` to verify and upload the signed Play Store `.aab` to Google Play Console. The repository is https://github.com/07rjain/runlocal and the application license is Apache-2.0. CI cannot establish actual phone inference; complete `V1-READINESS.md` before promoting a stable `1.0.0` release to Google Play Production. For Play Console setup, store listing copy, policy declarations, and Play App Signing, see [`docs/PLAY-STORE-RELEASE.md`](docs/PLAY-STORE-RELEASE.md).
 
 ## Configure once
 
-1. Put source in the chosen GitHub repository. Create a protected `release` environment for distribution secrets.
-2. Configure environment secrets `RUNLOCAL_KEYSTORE_BASE64`, `RUNLOCAL_STORE_PASSWORD`, `RUNLOCAL_KEY_ALIAS`, `RUNLOCAL_KEY_PASSWORD`. Supply keys through a secret manager, never chat, committed files or logs. Base64 is only encoding, not encryption.
-3. Set the environment variable `RUNLOCAL_CERTIFICATE_SHA256` to the expected signing certificate digest. The workflow fails on a mismatch. Keep encrypted/offline backups of your signing material.
-4. Existing development APKs use certificate `4dc9269b18a7432cd749fe1a5bf73fb62cdcb126f501b3b84bdf598c75829e9f`. To update those installations in place, privately provision that same key for distribution. A new key cannot update them in place under the current signing scheme. Do not silently replace the signer or publish a private debug key. Forks should use their own identity/key.
-5. Release builds embed `github.repository` automatically. Local builds can set `-Prunlocal.repository=owner/repository`; the default is 07rjain/runlocal; an explicit empty value disables update checks and clearly reports the missing configuration.
+1. Put source in the chosen GitHub repository. Create a protected `release` environment for signing secrets and a protected `play-store` environment for the Google Play service account (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`).
+2. Configure `release` environment secrets `RUNLOCAL_KEYSTORE_BASE64`, `RUNLOCAL_STORE_PASSWORD`, `RUNLOCAL_KEY_ALIAS`, `RUNLOCAL_KEY_PASSWORD`. Supply keys through a secret manager, never chat, committed files or logs. Base64 is only encoding, not encryption.
+3. Set the `release` environment variable `RUNLOCAL_CERTIFICATE_SHA256` to the expected signing certificate digest. The workflow fails on a mismatch. Keep encrypted/offline backups of your signing material.
+4. For Google Play distribution, enroll the app in Play App Signing (using the CI keystore as your upload key) and manually upload the first `.aab` to the Internal testing track. Subsequent published GitHub Releases upload automatically via `.github/workflows/play-release.yml`. Existing direct-APK development installs use certificate `4dc9269b18a7432cd749fe1a5bf73fb62cdcb126f501b3b84bdf598c75829e9f`; switching to Play-signed builds requires a one-time reinstall (downloaded models can be restored offline from `Downloads/RunLocalModels/`).
+5. Release builds embed `github.repository` automatically. Play builds (`-Prunlocal.distribution=play`) omit self-update permissions and bytecode completely (`SELF_UPDATES_ENABLED=false`). Local GitHub builds can set `-Prunlocal.repository=owner/repository`; the default is `07rjain/runlocal`.
 
 ## Each version
 
-1. Increase versionCode and set versionName in app/build.gradle.kts. Add the exact version to CHANGELOG.md. Never reuse version codes or publish a tag inconsistent with the APK version.
-2. Run checks, inspect actual source/release contents, record device acceptance and confirm signing continuity. Preserve backups during migration testing.
-3. Push a matching `v<versionName>` tag. The workflow runs unit tests/lint, builds a signed/minified release APK, verifies packaging/signature/alignment, checks the certificate, and creates a draft with APK/checksum/validation assets and changelog notes. Missing secrets or mismatch fail the job; no unsigned/debug fallback.
-4. Review the draft and assets. Candidate tags containing a hyphen are marked prerelease. Publish only after review; do not call an untested candidate stable.
-5. The release body must retain `<!-- runlocal-version-code: N -->`. scripts/release_notes.py adds it after verifying the tag and APK report. The Android app compares this integer with its installed versionCode and requires the matching ARM64 asset from the same repository. Editing away the marker/asset disables detection safely.
+1. Increase `versionCode` and set `versionName` in `app/build.gradle.kts`. Add the exact version to `CHANGELOG.md`. Never reuse version codes or publish a tag inconsistent with the bundle version.
+2. Run checks, inspect actual source/release contents, and record physical-device acceptance. Preserve backups during migration testing.
+3. Push a matching `v<versionName>` tag. `.github/workflows/release.yml` runs unit tests and lint, builds the signed/minified Play `.aab` (with native `SYMBOL_TABLE` debug symbols and zero self-update permissions/bytecode) and GitHub ARM64 APK, verifies 16 KB alignment and signing identity, and creates a **draft GitHub Release** with `runlocal-<version>-play.aab`, `PLAY-AAB-SHA256SUMS`, APK/checksum assets, and changelog notes. Missing secrets or mismatch fail the job; no unsigned/debug fallback.
+4. Review the draft and assets on GitHub Releases. Candidate tags containing a hyphen are marked prerelease.
+5. Publish the GitHub Release. `.github/workflows/play-release.yml` automatically downloads `runlocal-<version>-play.aab`, verifies `PLAY-AAB-SHA256SUMS` and Play manifest/DEX hygiene, and uploads it to Google Play's `internal` track (when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is configured). Promote from Internal → Closed Testing → Production in Play Console (or via `workflow_dispatch`).
+6. The release body retains `<!-- runlocal-version-code: N -->` generated by `scripts/release_notes.py` for legacy GitHub APK builds transitioning to Play Store.
 
 ## Update behavior and limits
 

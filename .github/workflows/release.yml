@@ -82,9 +82,19 @@ jobs:
               if not any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in names):
                   raise SystemExit('Play AAB is unsigned.')
               manifest = z.read('base/manifest/AndroidManifest.xml')
-              for forbidden in (b'REQUEST_INSTALL_PACKAGES', b'UPDATE_PACKAGES_WITHOUT_USER_ACTION', b'UpdateCheckService'):
+              for forbidden in (b'REQUEST_INSTALL_PACKAGES', b'UPDATE_PACKAGES_WITHOUT_USER_ACTION', b'RECEIVE_BOOT_COMPLETED', b'UpdateCheckService'):
                   if forbidden in manifest:
                       raise SystemExit(f'Play AAB manifest must not contain {forbidden.decode()}.')
+              dex_files = [n for n in names if n.startswith('base/dex/') and n.endswith('.dex')]
+              if not dex_files:
+                  raise SystemExit('Play AAB is missing DEX bytecode.')
+              for dex_name in dex_files:
+                  dex_bytes = z.read(dex_name)
+                  for forbidden_sym in (b'PackageInstaller', b'ACTION_MANAGE_UNKNOWN_APP_SOURCES', b'canRequestPackageInstalls', b'UpdateInstaller', b'AppUpdateDialog', b'UpdateCheckService'):
+                      if forbidden_sym in dex_bytes:
+                          raise SystemExit(f'Play AAB {dex_name} must not contain self-update reference {forbidden_sym.decode()}.')
+              if not any(n.startswith('BUNDLE-METADATA/com.android.tools.build.debugsymbols/') for n in names):
+                  raise SystemExit('Play AAB is missing native debug symbol tables.')
               with tempfile.TemporaryDirectory() as td:
                   for name in sorted(n for n in names if n.startswith('base/lib/') and n.endswith('.so')):
                       p = z.extract(name, td)
@@ -110,7 +120,13 @@ jobs:
         run: |
           args=()
           if [[ "$RELEASE_TAG" == *-* ]]; then args+=(--prerelease); fi
-          gh release create "$RELEASE_TAG" "dist/runlocal-${RELEASE_TAG#v}-arm64.apk" dist/SHA256SUMS dist/INSTALLATION-CHECKS.json --verify-tag --draft --title "RunLocal ${RELEASE_TAG#v}" --notes-file dist/RELEASE-NOTES.md "${args[@]}"
+          gh release create "$RELEASE_TAG" \
+            "dist/runlocal-${RELEASE_TAG#v}-play.aab" \
+            dist/PLAY-AAB-SHA256SUMS \
+            "dist/runlocal-${RELEASE_TAG#v}-arm64.apk" \
+            dist/SHA256SUMS \
+            dist/INSTALLATION-CHECKS.json \
+            --verify-tag --draft --title "RunLocal ${RELEASE_TAG#v}" --notes-file dist/RELEASE-NOTES.md "${args[@]}"
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/runlocal-signing.jks"

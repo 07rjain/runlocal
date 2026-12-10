@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.View
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -100,11 +101,23 @@ class OcrActivity : Activity() {
     }
 
     private fun show() {
+        val pad = dp(20)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
+            setPadding(pad, pad, pad, pad)
         }
-        setContentView(ScrollView(this).apply { addView(content) })
+        val scroller = ScrollView(this).apply {
+            clipToPadding = false
+            setBackgroundColor(0xfff7f8f2.toInt())
+            setOnApplyWindowInsetsListener { view, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+            addView(content)
+        }
+        setContentView(scroller)
+        scroller.requestApplyInsets()
         message(recipe?.title ?: MirageModel.title, 26f, bold = true)
         message(when {
             transcription -> "Choose a mono 16-bit PCM WAV up to two minutes long. Transcription stays on this phone."

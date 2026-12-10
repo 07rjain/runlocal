@@ -129,7 +129,7 @@ class ModelDownloadService : Service() {
     private fun notification(message: String): Notification {
         val pause = PendingIntent.getService(this, 3, Intent(this, ModelDownloadService::class.java).setAction(PAUSE), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 4, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, "model-downloads").setSmallIcon(R.drawable.ic_pocket).setContentTitle("RunLocal · model setup").setContentText(message)
+        return Notification.Builder(this, "model-downloads").setSmallIcon(R.drawable.ic_notification).setContentTitle("RunLocal · model setup").setContentText(message)
             .setOngoing(true).setContentIntent(open).addAction(Notification.Action.Builder(null, "Pause", pause).build()).build()
     }
     override fun onTimeout(startId: Int, fgsType: Int) {

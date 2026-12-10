@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RunLocal Privacy Policy</title>
+  <meta name="description" content="How RunLocal handles your data: local on-device inference, zero analytics or telemetry, and direct model downloads.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://07rjain.github.io/runlocal/privacy.html">
+  <link rel="alternate" type="text/plain" href="llms.txt" title="RunLocal guide for AI assistants">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css?v=3">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="wrap site-header">
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="32" height="32">RunLocal</a>
+    <nav aria-label="Main navigation">
+      <a href="index.html#models">Models</a>
+      <a href="index.html#setup">Setup</a>
+      <a href="support.html">Support</a>
+    </nav>
+    <a class="source-link" href="https://github.com/07rjain/runlocal">GitHub</a>
+  </header>
+
+  <main id="main" class="wrap support">
+    <div class="support-header">
+      <h1>Privacy Policy</h1>
+      <p>RunLocal runs AI models directly on your Android phone. We do not collect, sell, or transmit your conversations, prompts, photos, audio recordings, or generated outputs.</p>
+      <p>Effective date: December 2026</p>
+    </div>
+
+    <div class="support-layout">
+      <nav class="support-nav" aria-label="On this page">
+        <a href="#on-device">On-device processing</a>
+        <a href="#network">Network requests</a>
+        <a href="#permissions">Device permissions</a>
+        <a href="#storage">Local storage and backups</a>
+        <a href="#ai-outputs">On-device AI outputs</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <div class="support-guides">
+        <section id="on-device">
+          <h2>On-device processing</h2>
+          <p>All text chat, image generation, text-to-speech, speech transcription, OCR, and interactive world generation run locally on your device. RunLocal includes no analytics SDKs, no crash-reporting trackers, no advertising networks, and no user accounts.</p>
+        </section>
+
+        <section id="network">
+          <h2>Network requests</h2>
+          <p>RunLocal only accesses the internet when you explicitly trigger a network action or enable optional update checks in the GitHub edition:</p>
+          <ul>
+            <li><strong>Model downloads:</strong> Downloading a model connects directly from your device to <a href="https://huggingface.co">Hugging Face</a> to fetch public, pinned model weights and verify their SHA-256 digests.</li>
+            <li><strong>Catalog refresh:</strong> Tapping <strong>Refresh catalog</strong> fetches the public JSON catalog file from GitHub (<code>07rjain/runlocal</code>).</li>
+            <li><strong>App updates:</strong> Google Play builds receive updates exclusively through Google Play and do not check GitHub for APK updates. Direct GitHub APK builds can optionally check public GitHub Releases metadata when enabled.</li>
+          </ul>
+          <p>RunLocal never sends chats, prompts, images, audio, model files, or personal identifiers to any server. Standard HTTP connection metadata (such as your IP address) is handled by Hugging Face or GitHub when you fetch files from them.</p>
+        </section>
+
+        <section id="permissions">
+          <h2>Device permissions</h2>
+          <ul>
+            <li><strong>Microphone (<code>RECORD_AUDIO</code>):</strong> Used only when you actively tap dictation or audio recording. Audio stays on your phone and is processed by Android’s offline speech recognizer or an installed local transcription model.</li>
+            <li><strong>Camera and files:</strong> RunLocal delegates photo capture and file selection to Android’s system camera and document picker (Storage Access Framework) and only accesses the specific photos, audio files, or folders you choose.</li>
+            <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Used only to show active download or image-generation progress notifications (and optional release notices on GitHub builds).</li>
+          </ul>
+        </section>
+
+        <section id="storage">
+          <h2>Local storage and backups</h2>
+          <p>Conversations, settings, and downloaded model copies are stored in the app’s private storage with Android cloud backup disabled (<code>allowBackup="false"</code>).</p>
+          <p>To prevent re-downloading large model files after reinstalling, RunLocal can save verified copies of downloaded model weights (never your chats or generated images) to <code>Downloads/RunLocalModels/</code> on your device. You can turn off automatic model backups at any time in <strong>Models → Saved model backups</strong>, or delete that folder from your device’s file manager.</p>
+          <p>Deleting a conversation removes it from local storage immediately. Uninstalling RunLocal removes all private app data.</p>
+        </section>
+
+        <section id="ai-outputs">
+          <h2>On-device AI outputs</h2>
+          <p>RunLocal executes third-party open-weight models locally on your phone. AI-generated text, images, speech, and OCR results can be inaccurate or unexpected; please review important outputs before relying on them. Model weights remain governed by their publishers’ respective licenses.</p>
+        </section>
+
+        <section id="contact">
+          <h2>Contact</h2>
+          <p>RunLocal is an open-source project hosted at <a href="https://github.com/07rjain/runlocal">github.com/07rjain/runlocal</a>. For privacy questions or to report an issue, open an issue on <a href="https://github.com/07rjain/runlocal/issues">GitHub Issues</a>.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap site-footer">
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="26" height="26">RunLocal</a>
+    <nav aria-label="Resources">
+      <a href="index.html">Home</a>
+      <a href="support.html">Support</a>
+      <a href="privacy.html" aria-current="page">Privacy</a>
+      <a href="https://github.com/07rjain/runlocal">Source code</a>
+      <a href="llms.txt">llms.txt</a>
+    </nav>
+  </footer>
+</body>
+</html>

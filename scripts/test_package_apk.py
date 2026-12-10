@@ -1,7 +1,9 @@
-import unittest
 import io
 import struct
+import unittest
+import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 from package_apk import verify_update_permissions, python_native_libraries
 
 
@@ -50,3 +52,32 @@ class EmbeddedNativeLibraryTest(unittest.TestCase):
             self.assertEqual(libraries, {
                 'assets/chaquopy/requirements-arm64-v8a.imy!/numpy.libs/libopenblas.so.0': [16384]
             })
+
+
+class PlayManifestSyncTest(unittest.TestCase):
+    def test_play_manifest_matches_main_without_self_update_entries(self):
+        root = Path(__file__).resolve().parent.parent
+        main_tree = ET.parse(root / 'app/src/main/AndroidManifest.xml')
+        play_tree = ET.parse(root / 'app/src/play/AndroidManifest.xml')
+        ns = '{http://schemas.android.com/apk/res/android}'
+        github_only_perms = {
+            'android.permission.REQUEST_INSTALL_PACKAGES',
+            'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION',
+            'android.permission.RECEIVE_BOOT_COMPLETED',
+        }
+
+        def normalize(tree: ET.ElementTree, strip_github_only: bool) -> list[tuple]:
+            out = []
+            for elem in tree.getroot().iter():
+                name = elem.attrib.get(f'{ns}name')
+                if strip_github_only and elem.tag == 'uses-permission' and name in github_only_perms:
+                    continue
+                if strip_github_only and elem.tag == 'service' and name == '.UpdateCheckService':
+                    continue
+                out.append((elem.tag, tuple(sorted(elem.attrib.items()))))
+            return out
+
+        self.assertEqual(normalize(main_tree, strip_github_only=True), normalize(play_tree, strip_github_only=False))
+        play_text = (root / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
+        for forbidden in ('REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'RECEIVE_BOOT_COMPLETED', 'UpdateCheckService'):
+            self.assertNotIn(forbidden, play_text)

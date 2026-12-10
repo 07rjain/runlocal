@@ -126,9 +126,7 @@ class MainActivity : Activity() {
         }
     }
     private var destroyed = false
-    private val updateWorker = Executors.newSingleThreadExecutor()
-    private var checkingUpdates = false
-    private val appUpdater by lazy { AppUpdateDialog(this, ::saveDraft) }
+    private val selfUpdater by lazy { SelfUpdater(this, ::saveDraft, ::toast, ::notice) }
     private lateinit var speechModels: SpeechModelStore
     private lateinit var speechClient: SpeechClient
     private var speechStatusView: TextView? = null
@@ -259,11 +257,7 @@ class MainActivity : Activity() {
         autoSelectModel()
         render()
         uiHandler.post { if (!destroyed) scanPhoneModels() }
-        val updatePrefs = getSharedPreferences("app-updates", MODE_PRIVATE)
-        if (UpdateNotifications(this).enabled && !updatePrefs.getBoolean("permissionAsked", false)) {
-            updatePrefs.edit().putBoolean("permissionAsked", true).apply()
-            requestUpdateNotifications()
-        }
+        selfUpdater.onCreate()
         tts = TextToSpeech(this) { result ->
             speechReady = result == TextToSpeech.SUCCESS
         }
@@ -613,17 +607,106 @@ class MainActivity : Activity() {
         panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
         add(panel, text("Hold a conversation to delete it.", 11f, muted), top = 12)
         if (BuildConfig.SELF_UPDATES_ENABLED) {
-            add(panel, button("App updates", false) { dialog.dismiss(); showUpdateSettings() }, top = 12)
+            add(panel, button("App updates", false) { dialog.dismiss(); selfUpdater.showSettings() }, top = 12)
         }
         add(panel, button("About & device", false) {
             dialog.dismiss()
-            val info = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-            notice("RunLocal ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage\n\nModels download from Hugging Face. Conversations and inference stay on this phone.\n\nText: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: native Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI GPU). OCR: PaddleOCR-VL (LiteRT-LM CPU/GPU), Cactus Mirage, and Tesseract.")
+            showAboutDialog()
         }, top = 12)
         dialog.setContentView(panel)
         dialog.window?.apply { setBackgroundDrawableResource(android.R.color.transparent); setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1); setGravity(Gravity.START); addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); setDimAmount(.35f) }
         dialog.show()
         dialog.window?.setLayout((resources.displayMetrics.widthPixels * .88).toInt().coerceAtMost(dp(360)), -1)
+    }
+
+    private fun showAboutDialog() {
+        val info = ActivityManager.MemoryInfo().also { getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
+        val panel = column().apply { setPadding(dp(20), dp(12), dp(20), dp(8)) }
+        add(panel, text("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage", 13f, muted))
+        add(panel, text("Models download from Hugging Face. Conversations, photos, audio, and inference stay on this phone.", 14f), top = 12)
+        add(panel, text("AI outputs are generated locally by third-party open-weight models and may be inaccurate. Verify important information.", 12f, muted), top = 8)
+        add(panel, text("Text: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI). OCR: PaddleOCR-VL (LiteRT-LM CPU/GPU), Cactus Mirage, and Tesseract. World: TinyRealm-45M (ONNX Runtime CPU/NNAPI).", 12f, muted), top = 10)
+        var aboutDialog: AlertDialog? = null
+        add(panel, button("Privacy policy  ↗", false) { aboutDialog?.dismiss(); openUrl("https://07rjain.github.io/runlocal/privacy.html") }, top = 14)
+        add(panel, button("Open-source licenses", false) { aboutDialog?.dismiss(); showLicensesDialog() }, top = 8)
+        add(panel, button("Report an issue  ↗", false) { aboutDialog?.dismiss(); openUrl("https://github.com/07rjain/runlocal/issues") }, top = 8)
+        aboutDialog = AlertDialog.Builder(this)
+            .setTitle("RunLocal ${BuildConfig.VERSION_NAME}")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun reportOutput(message: ChatLine) {
+        val modelName = chat.modelLabel.ifBlank { chat.model.ifBlank { "local model" } }
+        AlertDialog.Builder(this)
+            .setTitle("Report AI output")
+            .setMessage(
+                "This output was generated locally on your phone by a third-party open-weight model ($modelName). " +
+                    "RunLocal never sends your prompts, replies, or images to a server.\n\n" +
+                    "You can remove this output from your device, or open GitHub Issues to report a model or app issue."
+            )
+            .setPositiveButton("Remove output") { _, _ ->
+                if (pendingGeneration?.chatId == chat.id) {
+                    toast("Wait for the current reply to finish before removing an output.")
+                    return@setPositiveButton
+                }
+                chat.messages.removeAll { it.id == message.id }
+                if (message.image.isNotBlank()) runCatching { File(message.image).delete() }
+                chats.save(chat)
+                worker.execute { runCatching { engine.close() } }
+                toast("Output removed from this device.")
+                render()
+            }
+            .setNeutralButton("Report issue  ↗") { _, _ ->
+                val title = Uri.encode("AI output issue ($modelName)")
+                openUrl("https://github.com/07rjain/runlocal/issues/new?title=$title")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showLicensesDialog() {
+        val files = runCatching { assets.list("licenses")?.sorted().orEmpty() }.getOrDefault(emptyList())
+        if (files.isEmpty()) {
+            notice("Open-source licenses", "RunLocal is licensed under Apache-2.0. See github.com/07rjain/runlocal for third-party notices.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Open-source licenses")
+            .setItems(files.toTypedArray()) { _, index ->
+                val name = files[index]
+                val content = runCatching {
+                    assets.open("licenses/$name").use { stream ->
+                        val limit = 64 * 1024
+                        val buf = ByteArray(limit + 1)
+                        var read = 0
+                        while (read < buf.size) {
+                            val n = stream.read(buf, read, buf.size - read)
+                            if (n < 0) break
+                            read += n
+                        }
+                        if (read > limit) String(buf, 0, limit, Charsets.UTF_8) +
+                            "\n\n[Truncated at 64 KB for display. Full file: assets/licenses/$name]"
+                        else String(buf, 0, read, Charsets.UTF_8)
+                    }
+                }.getOrElse { "Could not open license file." }
+                val body = TextView(this).apply {
+                    text = content
+                    textSize = 11.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(ink)
+                    setPadding(dp(18), dp(12), dp(18), dp(12))
+                    setTextIsSelectable(true)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle(name)
+                    .setView(ScrollView(this).apply { addView(body) })
+                    .setPositiveButton("Close", null)
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private var selectedOcrMode = LiteRtOcrMode.TEXT
@@ -810,12 +893,15 @@ class MainActivity : Activity() {
                     cachedChatBitmap(file.path)?.let { bitmap -> add(box, ImageView(this).apply {
                         setImageBitmap(bitmap); adjustViewBounds = true; contentDescription = "Image generated locally"
                     }, top = 10) }
-                    add(box, button("Save image", false) {
+                    val imageActions = row()
+                    imageActions.addView(button("Save image", false) {
                         pendingExport = file.path
                         startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             type = "image/png"; addCategory(Intent.CATEGORY_OPENABLE); putExtra(Intent.EXTRA_TITLE, file.name)
                         }, 202)
-                    }, top = 8)
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    imageActions.addView(iconButton("flag", "Report or remove this generated image") { reportOutput(message) }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(6) })
+                    add(box, imageActions, top = 8)
                 } else add(box, text("The image file is no longer available.", 12f, muted), top = 8)
             } else if (hasListen) {
                 val listen = row().apply { minimumHeight = dp(48) }
@@ -829,6 +915,7 @@ class MainActivity : Activity() {
                 }
                 listen.addView(timing, LinearLayout.LayoutParams(0, -2, 1f))
                 listen.addView(iconButton("speaker", "Read this reply aloud") { speak(message.text) }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                listen.addView(iconButton("flag", "Report or remove this generated reply") { reportOutput(message) }, LinearLayout.LayoutParams(dp(48), dp(48)))
                 add(box, listen, top = 4)
             }
             body.addView(box, LinearLayout.LayoutParams(if (user) -2 else -1, -2).apply {
@@ -1228,62 +1315,6 @@ class MainActivity : Activity() {
                 render()
                 release.onFailure { notice("Could not release the text model", it.message.orEmpty()); return@runOnUiThread }
                 if (screen == "Chat" && chat.id == origin) openOcr(origin, download, recipe?.id, input)
-            }
-        }
-    }
-
-    private fun showUpdateSettings() {
-        if (appUpdater.showProgress()) return
-        val updates = UpdateNotifications(this)
-        if (!updates.configured) {
-            val message = if (!BuildConfig.SELF_UPDATES_ENABLED) "Updates for this build are delivered through Google Play."
-                else "Automatic updates will be available when the official GitHub release repository is configured. This build has no release server configured."
-            notice("App updates", message)
-            return
-        }
-        val panel = column().apply { setPadding(dp(20), dp(8), dp(20), dp(8)) }
-        add(panel, text("Check for new versions about once a day. Updates download in RunLocal. Android may ask you to allow or confirm installation.", 14f))
-        add(panel, CheckBox(this).apply {
-            text = "Include release candidates (experimental)"; setTextColor(ink); minHeight = dp(48)
-            isChecked = updates.includePrereleases
-            setOnCheckedChangeListener { _, checked -> updates.includePrereleases = checked }
-        }, top = 12)
-        add(panel, text("Off: stable releases only. On: stable releases and development candidates such as rc7.", 12f, muted), top = 4)
-        AlertDialog.Builder(this).setTitle("App updates")
-            .setView(panel)
-            .setPositiveButton("Check now") { _, _ -> checkAppUpdates(true) }
-            .setNeutralButton(if (updates.enabled) "Disable automatic checks" else "Enable automatic checks") { _, _ ->
-                updates.enabled = !updates.enabled
-                if (updates.enabled) { requestUpdateNotifications(); checkAppUpdates(true) }
-            }.setNegativeButton("Close", null).show()
-    }
-
-    private fun requestUpdateNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 103)
-    }
-
-    private fun checkAppUpdates(manual: Boolean = false) {
-        val updates = UpdateNotifications(this)
-        if (checkingUpdates || appUpdater.active || !updates.configured) return
-        updates.schedule()
-        if (!manual && !updates.enabled) return
-        checkingUpdates = true
-        updateWorker.execute {
-            val result = runCatching { updates.check(manual) }
-            runOnUiThread {
-                checkingUpdates = false
-                if (destroyed) return@runOnUiThread
-                result.onSuccess { update ->
-                    if (update?.prerelease == true && !updates.includePrereleases) return@onSuccess
-                    if (update == null) { if (manual) toast("No newer release is available for your update channel.") }
-                    else {
-                        val prefs = getSharedPreferences("app-updates", MODE_PRIVATE)
-                        if (!manual && prefs.getInt("shownVersion", 0) >= update.versionCode) return@onSuccess
-                        runCatching { updates.notify(update) }
-                        if (appUpdater.show(update)) prefs.edit().putInt("shownVersion", update.versionCode).apply()
-                    }
-                }.onFailure { if (manual) notice("Could not check updates", it.message.orEmpty()) }
             }
         }
     }
@@ -2698,10 +2729,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        appUpdater.resume()
-        val openUpdates = intent.action == UpdateNotifications.OPEN_UPDATES
-        if (openUpdates) intent.action = null
-        checkAppUpdates(manual = openUpdates)
+        selfUpdater.onResume(intent)
         if (pendingGeneration != null) {
             uiHandler.removeCallbacks(generationHeartbeat)
             uiHandler.post(generationHeartbeat)
@@ -2712,7 +2740,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        appUpdater.pause()
+        selfUpdater.onPause()
         super.onPause()
     }
     override fun onStop() {
@@ -2724,8 +2752,8 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         uiHandler.removeCallbacks(generationHeartbeat)
-        destroyed = true; modelSheet?.dismiss(); imageCache.evictAll(); updateWorker.shutdownNow(); recognizer?.destroy(); tts?.shutdown()
-        appUpdater.close()
+        destroyed = true; modelSheet?.dismiss(); imageCache.evictAll(); recognizer?.destroy(); tts?.shutdown()
+        selfUpdater.onDestroy()
         cancelChatRecognition()
         if (isFinishing) discardChatPhoto(pendingChatMedia)
         catalogWorker.shutdownNow()
@@ -2763,6 +2791,7 @@ class MainActivity : Activity() {
                 "stop" -> c.drawRoundRect(5f, 5f, 19f, 19f, 2f, 2f, paint)
                 "speaker" -> { path(3f, 9f, 7f, 9f, 12f, 4f, 12f, 20f, 7f, 15f, 3f, 15f, 3f, 9f); c.drawArc(10f, 5f, 22f, 19f, -60f, 120f, false, paint) }
                 "world" -> { c.drawCircle(12f, 12f, 9f, paint); path(3f, 12f, 21f, 12f); c.drawOval(8f, 3f, 16f, 21f, paint) }
+                "flag" -> { path(5f, 21f, 5f, 4f); path(5f, 4f, 19f, 4f, 16f, 9f, 19f, 14f, 5f, 14f) }
                 else -> { path(12f, 2f, 15f, 9f, 22f, 12f, 15f, 15f, 12f, 22f, 9f, 15f, 2f, 12f, 9f, 9f, 12f, 2f) }
             }
             c.restore()

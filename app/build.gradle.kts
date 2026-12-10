@@ -66,8 +66,12 @@ android {
     }
     sourceSets["main"].jniLibs.srcDir(blueOutput.map { it.dir("jni") })
     if (distribution == "play") {
-        // Merge Play overlay on top of main manifest so self-install permissions are stripped.
-        sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
+        // Play builds use the lean Play manifest (no self-install/boot permissions) and the no-op SelfUpdater stub.
+        sourceSets["main"].manifest.srcFile("src/play/AndroidManifest.xml")
+        sourceSets["main"].java.srcDir("src/play/java")
+    } else {
+        sourceSets["main"].java.srcDir("src/github/java")
+        sourceSets["test"].java.srcDir("src/github/test/java")
     }
     signingConfigs {
         if (signingPath != null) create("distribution") {
@@ -80,6 +84,7 @@ android {
     buildTypes { release {
         isMinifyEnabled = true
         isShrinkResources = true
+        ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         if (signingPath != null) signingConfig = signingConfigs.getByName("distribution")
     } }

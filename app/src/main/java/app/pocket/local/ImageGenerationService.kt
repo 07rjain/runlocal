@@ -118,7 +118,7 @@ class ImageGenerationService : Service(), NativeProgressListener {
     private fun notification(message: String): Notification {
         val cancel = PendingIntent.getService(this, 1, Intent(this, ImageGenerationService::class.java).setAction(CANCEL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        return Notification.Builder(this, "generation").setSmallIcon(app.pocket.local.R.drawable.ic_pocket)
+        return Notification.Builder(this, "generation").setSmallIcon(app.pocket.local.R.drawable.ic_notification)
             .setContentTitle("RunLocal · local image generation").setContentText(message).setOngoing(true)
             .setContentIntent(open).addAction(Notification.Action.Builder(null, "Cancel", cancel).build()).build()
     }
