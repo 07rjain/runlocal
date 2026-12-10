@@ -2,11 +2,11 @@
 
 A small native Android app for chatting with models on your phone. Two tabs: **Chat** and **Models**. No account, analytics, prompt uploads, or cloud inference. Internet is used for requested Hugging Face model setup, the catalog check when browsing for models, and optional daily GitHub release checks. Downloaded models run locally.
 
-**Candidate: 1.0.0-rc16** · Android 12+ · ARM64 phones. Physical-device acceptance is pending. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license. A stable v1 APK release has not been published.
+**Release: 1.1.0** · Android 12+ · ARM64 phones. Google Play bundle ready for Internal/Closed Testing; full physical-device acceptance across all experimental models remains ongoing. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license.
 
 ## Use it
 
-Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/releases). From rc13 or later, use **Chat → ☰ → App updates** to download a newer build. For a local development build, install `dist/runlocal-1.0.0-rc16-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
+Install RunLocal from Google Play (once live) or get the signed release assets from [GitHub Releases](https://github.com/07rjain/runlocal/releases). For a local development build, install `dist/runlocal-1.1.0-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
 
 1. **Models** is a single installed-model library with All, Text, Voice, Image, OCR and Transcription filters. **Add model** opens the catalog. Pick a task to see available models, storage and RAM fit estimates, and a download action. The catalog installs verified files directly from Hugging Face. Pasting a model link, importing files and connecting folders are available under **Other ways to add a model**. Downloads can use mobile data and support pause and resume.
 2. Tap the model name at the top of **Chat** to select an installed text, voice, image, OCR, or transcription model. The composer adapts to the selected model. Voice replies can be replayed and generated images can be saved. Each image prompt generates a separate image.
@@ -47,7 +47,7 @@ The catalog checks the public GitHub list when opened and keeps the last valid c
 
 Arbitrary Hugging Face repositories are not interchangeable. Unsupported architectures, gated/private downloads, multi-shard Diffusers pipelines, and automatic conversion are not implemented. Only reviewed, bundled runtime code executes; downloaded repositories cannot supply executable Python code. Arbitrary speech formats require a compatible adapter and are rejected. Model licenses and access terms apply separately.
 
-The example `https://huggingface.co/axiomofmind/Moss-image-nsfw-uncensored-lora` is an **adapter**, requiring its MOSS base, Qwen text encoder, VAE, and tokenizer. Its automatic recipe totals about 9.35 GB; the conservative RAM budget can exceed a phone's available capacity. The app can identify the recipe without establishing that it will run on a Motorola Edge 60 Pro. A smaller SD 1.5 starter is an explicit alternative in Models.
+A MOSS Image SFT LoRA adapter requires its matching MOSS base checkpoint, Qwen text encoder, VAE, and tokenizer (~9.35 GB total), which can exceed available RAM on many phones. The smaller Stable Diffusion 1.5 checkpoint in **Models** is the recommended starter for on-device image generation.
 
 ## LFM3 loading fix in rc2
 

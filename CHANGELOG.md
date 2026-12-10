@@ -4,6 +4,27 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
+### Added
+
+- Native in-app **Report AI output** dialog directly on completed generated text replies and generated images (reason picker, optional user note, local output removal, and direct HTTPS submission without leaving the app, in compliance with Google Play's AI-Generated Content policy).
+- Adaptive launcher icon (`mipmap-anydpi/ic_launcher.xml` with foreground, background, and themed monochrome layers) and a transparent monochrome status-bar notification icon (`ic_notification.xml`).
+- In-app **Privacy policy ↗**, offline **Open-source licenses** viewer (`assets/licenses/`), and **Report an issue ↗** links inside **Chat → ☰ → About & device**, backed by a live public Privacy Policy (`website/privacy.html`).
+- Automated `GitHub Release → Google Play` upload workflow (`.github/workflows/play-release.yml`) with SHA-256, Play manifest, and DEX hygiene verification, plus a complete Play Store release guide (`docs/PLAY-STORE-RELEASE.md`) and store graphics (`docs/play-store/`).
+- Native `SYMBOL_TABLE` debug symbol generation for release `.aab` builds so Play Console crash/ANR reports deobfuscate native libraries cleanly.
+
+### Changed
+
+- Isolated GitHub self-update code (`SelfUpdater`, `AppUpdateDialog`, `UpdateInstaller`, `UpdateNotifications`) and permissions (`REQUEST_INSTALL_PACKAGES`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `RECEIVE_BOOT_COMPLETED`, `UpdateCheckService`) out of Google Play builds completely so Play `.aab` bundles contain zero self-update permissions or `PackageInstaller` bytecode.
+- Added `<uses-feature android:name="android.hardware.microphone" android:required="false" />` so `RECORD_AUDIO` does not exclude devices without a microphone.
+- Fixed edge-to-edge `WindowInsets` (`systemBars` + `displayCutout`) in `OcrActivity` and added `displayCutout` handling in `MainActivity` for clean landscape rotation on Android 15/16 (`targetSdk = 36`).
+- Refreshed bundled `LiteRT-LM` third-party notices to match `0.19.1` and cleaned up obsolete entries in `THIRD_PARTY_NOTICES.md`.
+
+### Known limits
+
+- Experimental models (PaddleOCR-VL 1.6, TinyRealm-45M, SDXL Base, Qwen3 0.6B Thinking, and MOSS Image SFT) depend on device RAM and GPU/NNAPI drivers; full physical-device acceptance across all models remains ongoing.
+
 ## [1.0.0-rc16] - 2026-12-06
 
 ### Added
