@@ -2,11 +2,11 @@
 
 A small native Android app for chatting with models on your phone. Two tabs: **Chat** and **Models**. No account, analytics, prompt uploads, or cloud inference. Internet is used for requested Hugging Face model setup, the catalog check when browsing for models, and optional daily GitHub release checks. Downloaded models run locally.
 
-**Release: 1.1.0** · Android 12+ · ARM64 phones. Google Play bundle ready for Internal/Closed Testing; full physical-device acceptance across all experimental models remains ongoing. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license.
+**Release: 1.1.1** · Android 12+ · ARM64 phones. Google Play bundle ready for Internal/Closed Testing; full physical-device acceptance across all experimental models remains ongoing. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license.
 
 ## Use it
 
-Install RunLocal from Google Play (once live) or get the signed release assets from [GitHub Releases](https://github.com/07rjain/runlocal/releases). For a local development build, install `dist/runlocal-1.1.0-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
+Install RunLocal from Google Play (once live) or get the signed release assets from [GitHub Releases](https://github.com/07rjain/runlocal/releases). For a local development build, install `dist/runlocal-1.1.1-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
 
 1. **Models** is a single installed-model library with All, Text, Voice, Image, OCR and Transcription filters. **Add model** opens the catalog. Pick a task to see available models, storage and RAM fit estimates, and a download action. The catalog installs verified files directly from Hugging Face. Pasting a model link, importing files and connecting folders are available under **Other ways to add a model**. Downloads can use mobile data and support pause and resume.
 2. Tap the model name at the top of **Chat** to select an installed text, voice, image, OCR, or transcription model. The composer adapts to the selected model. Voice replies can be replayed and generated images can be saved. Each image prompt generates a separate image.

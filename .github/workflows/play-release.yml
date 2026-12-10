@@ -88,9 +88,12 @@ jobs:
             --dir dist
           (cd dist && sha256sum -c PLAY-AAB-SHA256SUMS)
           python3 - dist/runlocal-*-play.aab <<'PY'
-          import sys, zipfile
+          import subprocess, sys, zipfile
           from pathlib import Path
           aab = Path(sys.argv[1])
+          cert_out = subprocess.check_output(['keytool', '-printcert', '-jarfile', str(aab)], text=True)
+          if 'Android Debug' in cert_out:
+              raise SystemExit('Play AAB is signed with an Android Debug certificate; refusing upload.')
           with zipfile.ZipFile(aab) as z:
               names = z.namelist()
               if not any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in names):

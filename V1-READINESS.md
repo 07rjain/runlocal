@@ -1,6 +1,6 @@
 # Version 1 readiness
 
-The current release is **1.1.0** (`versionCode = 23`), prepared for Google Play Internal/Closed Testing with stripped Play self-update bytecode/permissions, native in-app AI output reporting, adaptive & monochrome icons, full `systemBars` + `displayCutout` insets, native `SYMBOL_TABLE` debug symbols, LiteRT-LM 0.19.1 + experimental PaddleOCR-VL 1.6 (INT8) vision OCR (`litert-ocr-v1`), experimental TinyRealm-45M world model support (`tinyrealm-v1`), persistent model backups in `Downloads/RunLocalModels/`, ThinLTO/compressed-vocab size reductions, and per-model CPU/GPU selection. Full physical-device acceptance across all models remains ongoing.
+The current release is **1.1.1** (`versionCode = 24`), prepared for Google Play Internal/Closed Testing with a dedicated non-debug Play Upload Keystore, stripped Play self-update bytecode/permissions, native in-app AI output reporting, adaptive & monochrome icons, full `systemBars` + `displayCutout` insets, native `SYMBOL_TABLE` debug symbols, LiteRT-LM 0.19.1 + experimental PaddleOCR-VL 1.6 (INT8) vision OCR (`litert-ocr-v1`), experimental TinyRealm-45M world model support (`tinyrealm-v1`), persistent model backups in `Downloads/RunLocalModels/`, ThinLTO/compressed-vocab size reductions, and per-model CPU/GPU selection. Full physical-device acceptance across all models remains ongoing.
 
 ## Implemented for this candidate
 

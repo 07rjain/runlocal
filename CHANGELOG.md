@@ -4,6 +4,13 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-10
+
+### Changed
+
+- Signed Google Play `.aab` bundles with a dedicated non-debug Play Upload Keystore (`PLAY_UPLOAD_*` secrets + `PLAY_UPLOAD_CERTIFICATE_SHA256` verification) while keeping legacy `RUNLOCAL_KEYSTORE_*` unchanged for direct GitHub APKs; release and Play upload workflows now explicitly reject `CN=Android Debug` certificates.
+- Converted `docs/play-store/icon-512.png` to 32-bit RGBA PNG required by Google Play Console and added the verified Play Store screenshots and Foreground Service demo videos (`fgs-data-sync-demo.mp4` and Svexl v4 `fgs-media-processing-demo.mp4`).
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

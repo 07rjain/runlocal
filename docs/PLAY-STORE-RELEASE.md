@@ -43,7 +43,7 @@ RunLocal uses a two-stage pipeline: **`code → GitHub → GitHub Release → Go
 
 ## 2. Store Listing Copy (Ready to Paste)
 
-- **App name (≤30 chars):** `RunLocal — Offline On-Device AI` *(or `RunLocal`)*
+- **App name (≤30 chars):** `RunLocal` *(Play’s 30-char limit rejects `RunLocal — Offline On-Device AI`)*
 - **Short description (≤80 chars):**
   > Run private AI models offline on your phone: chat, images, OCR, voice & more.
   *(77 chars)*
@@ -72,10 +72,11 @@ RunLocal uses a two-stage pipeline: **`code → GitHub → GitHub Release → Go
   • Optional speech synthesis supports Voice by Underdog Woof (https://underdog.ai), available for non-commercial use under the Underdog Non-Commercial License 1.0 when downloaded by the user.
   ```
 
-- **Store Graphics (generated in `docs/play-store/`):**
-  - App icon (`512×512` PNG): [`docs/play-store/icon-512.png`](play-store/icon-512.png)
+- **Store Graphics (committed in `docs/play-store/`):**
+  - App icon (`512×512` 32-bit RGBA PNG): [`docs/play-store/icon-512.png`](play-store/icon-512.png)
   - Feature graphic (`1024×500` PNG): [`docs/play-store/feature-graphic-1024x500.png`](play-store/feature-graphic-1024x500.png)
-  - Phone screenshots: Capture 4–6 vertical screenshots on a physical ARM64 phone (Chat with Qwen3 0.6B Thinking reasoning expanded, Models catalog, PaddleOCR-VL document scan, Image generation result, TinyRealm-45M world view).
+  - Phone screenshots: [`docs/play-store/screenshots/`](play-store/screenshots/) (`01-chat-reasoning.png` through `06-about-privacy.png`)
+  - FGS demo videos: [`fgs-data-sync-demo.mp4`](play-store/fgs-data-sync-demo.mp4) and [`fgs-media-processing-demo.mp4`](play-store/fgs-media-processing-demo.mp4) (Svexl v4)
 
 ---
 

@@ -37,21 +37,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
       - run: echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
-      - name: Restore private signing key
+      - name: Restore private signing keys
         env:
           KEYSTORE_BASE64: ${{ secrets.RUNLOCAL_KEYSTORE_BASE64 }}
+          PLAY_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          PLAY_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          PLAY_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          EXPECTED_PLAY_CERTIFICATE_SHA256: ${{ vars.PLAY_UPLOAD_CERTIFICATE_SHA256 }}
         run: |
           export RUNLOCAL_KEYSTORE="$RUNNER_TEMP/runlocal-signing.jks"
+          export PLAY_UPLOAD_KEYSTORE="$RUNNER_TEMP/runlocal-play-upload.jks"
           printf 'RUNLOCAL_KEYSTORE=%s\n' "$RUNLOCAL_KEYSTORE" >> "$GITHUB_ENV"
+          printf 'PLAY_UPLOAD_KEYSTORE=%s\n' "$PLAY_UPLOAD_KEYSTORE" >> "$GITHUB_ENV"
           python3 - <<'PY'
           import base64, os
           from pathlib import Path
-          for key in ['KEYSTORE_BASE64', 'RUNLOCAL_STORE_PASSWORD', 'RUNLOCAL_KEY_ALIAS', 'RUNLOCAL_KEY_PASSWORD', 'EXPECTED_CERTIFICATE_SHA256']:
+          for key in [
+              'KEYSTORE_BASE64', 'RUNLOCAL_STORE_PASSWORD', 'RUNLOCAL_KEY_ALIAS', 'RUNLOCAL_KEY_PASSWORD', 'EXPECTED_CERTIFICATE_SHA256',
+              'PLAY_KEYSTORE_BASE64', 'PLAY_STORE_PASSWORD', 'PLAY_KEY_ALIAS', 'PLAY_KEY_PASSWORD', 'EXPECTED_PLAY_CERTIFICATE_SHA256',
+          ]:
               if not os.environ.get(key):
                   raise SystemExit(f'Missing release configuration: {key}')
-          path = Path(os.environ['RUNLOCAL_KEYSTORE'])
-          path.write_bytes(base64.b64decode(os.environ['KEYSTORE_BASE64'], validate=True))
-          path.chmod(0o600)
+          for env_var, b64_var in [('RUNLOCAL_KEYSTORE', 'KEYSTORE_BASE64'), ('PLAY_UPLOAD_KEYSTORE', 'PLAY_KEYSTORE_BASE64')]:
+              path = Path(os.environ[env_var])
+              path.write_bytes(base64.b64decode(os.environ[b64_var], validate=True))
+              path.chmod(0o600)
           PY
       - run: ./scripts/bootstrap-native.sh
       - run: ./gradlew :app:testReleaseUnitTest :app:assembleRelease :app:lintRelease -Prunlocal.abis=arm64-v8a -Prunlocal.repository="$RELEASE_REPOSITORY" --max-workers=2
@@ -70,13 +81,29 @@ jobs:
           PY
           python3 scripts/release_notes.py --report dist/INSTALLATION-CHECKS.json --tag "$RELEASE_TAG" --output dist/RELEASE-NOTES.md
       - name: Build and verify signed Play Store AAB
+        env:
+          RUNLOCAL_KEYSTORE: ${{ env.PLAY_UPLOAD_KEYSTORE }}
+          RUNLOCAL_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          RUNLOCAL_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          RUNLOCAL_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          EXPECTED_PLAY_CERTIFICATE_SHA256: ${{ vars.PLAY_UPLOAD_CERTIFICATE_SHA256 }}
         run: |
           ./gradlew :app:bundleRelease -Prunlocal.abis=arm64-v8a -Prunlocal.distribution=play -Prunlocal.repository="$RELEASE_REPOSITORY" --max-workers=2
           cp app/build/outputs/bundle/release/app-release.aab "dist/runlocal-${RELEASE_TAG#v}-play.aab"
           python3 - "dist/runlocal-${RELEASE_TAG#v}-play.aab" <<'PY'
-          import hashlib, subprocess, sys, tempfile, zipfile
+          import hashlib, os, re, subprocess, sys, tempfile, zipfile
           from pathlib import Path
           aab = Path(sys.argv[1])
+          cert_out = subprocess.check_output(['keytool', '-printcert', '-jarfile', str(aab)], text=True)
+          if 'Android Debug' in cert_out:
+              raise SystemExit('Play AAB is signed with an Android Debug certificate; refusing release.')
+          m = re.search(r'SHA256:\s*([0-9A-Fa-f:]+)', cert_out)
+          if not m:
+              raise SystemExit('Could not parse SHA-256 signing certificate from Play AAB.')
+          actual_sha = m.group(1).replace(':', '').lower()
+          expected_sha = os.environ['EXPECTED_PLAY_CERTIFICATE_SHA256'].strip().lower()
+          if actual_sha != expected_sha:
+              raise SystemExit(f'Play AAB signing certificate mismatch: got {actual_sha}, expected {expected_sha}')
           with zipfile.ZipFile(aab) as z:
               names = z.namelist()
               if not any(n.startswith('META-INF/') and n.endswith(('.RSA', '.DSA', '.EC')) for n in names):
@@ -129,4 +156,4 @@ jobs:
             --verify-tag --draft --title "RunLocal ${RELEASE_TAG#v}" --notes-file dist/RELEASE-NOTES.md "${args[@]}"
       - name: Remove signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/runlocal-signing.jks"
+        run: rm -f "$RUNNER_TEMP/runlocal-signing.jks" "$RUNNER_TEMP/runlocal-play-upload.jks"
