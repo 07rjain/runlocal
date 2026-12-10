@@ -54,8 +54,8 @@
           <p>Open <strong>Models → Add model</strong> to browse supported downloads by task, compare file sizes, and see memory estimates. Tap <strong>Refresh catalog</strong> for new listings that work with your build.</p>
           <p>Chat accepts compatible <code>.litertlm</code> exports and complete single-file instruct GGUF models. Image generation supports complete Stable Diffusion 1.x and experimental SDXL Base checkpoints. Supported LoRAs require their matching base.</p>
           <p>For experimental reasoning, install <strong>Qwen3 0.6B Thinking</strong> in rc14 or later and select it in Chat. Tap <strong>Show reasoning</strong> on a reply. The model works best with short questions.</p>
-          <p>Install Cactus Mirage or a Tesseract language pack, then select it at the top of Chat. Use <strong>Add an image</strong> or <strong>Take a photo</strong> to run OCR offline.</p>
-          <p>If a model fails to load, try a smaller build. If a LiteRT-LM model reports a GPU error, choose CPU under <strong>Chat → ＋ → CPU / GPU processing</strong> and retry. Read the <a href="https://github.com/07rjain/runlocal#model-support">model compatibility guide</a> for supported inputs and limits.</p>
+          <p>For OCR, install experimental <strong>PaddleOCR-VL 1.6 (INT8)</strong> (text, table, LaTeX formula, chart, and seal modes), Cactus Mirage, or a Tesseract language pack, then select it at the top of Chat and use <strong>Add an image</strong> or <strong>Take a photo</strong>. For interactive local worlds, install <strong>TinyRealm-45M</strong> under <strong>Explore a world</strong>.</p>
+          <p>If a model fails to load, try a smaller build. You can choose <strong>CPU only</strong> or <strong>Use GPU</strong> per model under <strong>Chat → ＋ → CPU / GPU processing</strong> (or in the world-model header); failures never fall back silently. Verified model backups are saved to <code>Downloads/RunLocalModels/</code> by default so you can restore downloads offline in one tap under <strong>Models → Saved model backups</strong>. Read the <a href="https://github.com/07rjain/runlocal#model-support">model compatibility guide</a> for supported inputs and limits.</p>
         </section>
 
         <section id="voice">
@@ -67,8 +67,8 @@
 
         <section id="updates">
           <h2>App updates</h2>
-          <p>From rc13 or later, open <strong>Chat → ☰ → App updates</strong>. Enable <strong>Include release candidates (experimental)</strong> to see prereleases, then tap <strong>Check now → Download and install</strong> when an update is offered. Android may ask you to allow or confirm the installation.</p>
-          <p>On rc12 or earlier, install the <a href="index.html#apk-link">current signed APK</a> over your existing copy once to enable in-app downloads and keep your chats and models.</p>
+          <p>Google Play builds update automatically through Google Play and do not include self-update permissions.</p>
+          <p>On direct GitHub APK builds (rc13 or later), open <strong>Chat → ☰ → App updates</strong>, enable <strong>Include release candidates (experimental)</strong> to see prereleases, and tap <strong>Check now → Download and install</strong>. To move to a Google Play build later, keep your downloaded models backed up in <code>Downloads/RunLocalModels/</code> and restore them offline in one tap after installing.</p>
         </section>
 
         <section id="report">

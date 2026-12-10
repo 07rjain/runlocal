@@ -13,7 +13,7 @@ Get the initial APK from [GitHub Releases](https://github.com/07rjain/runlocal/r
 3. Open **☰** to switch between saved chats; **＋** starts a new one. Hold a conversation in history to delete it. Changing a model starts a separate chat when the current chat has messages. Existing single-conversation history is migrated on first launch of this candidate.
 4. The **microphone** dictates into the composer using Android's on-device recognizer. In the catalog, use **Speak text** to download Woof, then choose Juno or Mira and send text to speak it. On rc9, Woof is under **Add model → Supported voice models**. The **speaker** below a text reply reads it aloud. Choose its voice under **＋ tools → Read-aloud voice**. Android language-pack availability depends on the phone.
 5. The single message bar contains message input, **＋ tools**, microphone, and send/play/stop. Attachments and image options are under **＋**. App update settings are in chat history.
-6. With a GPU-capable LiteRT-LM model selected, tap **＋ tools → CPU / GPU processing → CPU only / Use GPU**. The header shows the selected processor. This choice is saved per model. GPU requests acceleration from the phone’s driver; failures do not silently change to CPU. GGUF chat and image generation use the CPU.
+6. With any supported model selected, tap **＋ tools → CPU / GPU processing → CPU only / Use GPU** (or the processor pill in the world-model view). The header shows the selected processor and saves it per model. GPU/NNAPI requests acceleration from the phone’s driver; failures remain explicit and never silently change to CPU. GGUF chat and Stable Diffusion image generation support CPU or optional OpenCL GPU; speech, transcription, and TinyRealm-45M support CPU or NNAPI.
 7. With a supported SD 1.x or SDXL Base image model selected, **＋ → Attach starting image** attaches a starting image for image-to-image generation. **＋ → Image options** opens optional image settings.
 8. With an **OCR** model selected, use **Add an image** or **Take a photo**. With a **Transcription** model selected, use **Add an audio file** or **Record audio**. Choose a mono 16-bit PCM WAV or record up to two minutes. Results appear in the conversation and can be copied. The picker links to the matching catalog when you need to install a model. Use the **＋** tools in a text conversation to extract text into its draft.
 
@@ -35,9 +35,9 @@ The catalog checks the public GitHub list when opened and keeps the last valid c
 
 | Model type | Current support |
 | --- | --- |
-| Text chat | Compatible `.litertlm` exports through LiteRT-LM 0.19.1 with explicit CPU/GPU choice. Rc10 adds compatible single-file instruct GGUF exports through llama.cpp on CPU (with optional OpenCL GPU on ARM64). |
-| Text-to-image | Complete SD 1.x and experimental SDXL Base checkpoints through stable-diffusion.cpp on CPU. |
-| Image-to-image | SD 1.x and experimental SDXL Base with an attached input image. |
+| Text chat | Compatible `.litertlm` exports through LiteRT-LM 0.19.1 with explicit CPU/GPU choice, and compatible single-file instruct GGUF exports through llama.cpp (CPU or OpenCL GPU). |
+| Text-to-image | Complete SD 1.x and experimental SDXL Base checkpoints through stable-diffusion.cpp (CPU or OpenCL GPU). |
+| Image-to-image | SD 1.x and experimental SDXL Base with an attached input image (CPU or OpenCL GPU). |
 | MOSS Image SFT | Experimental component pipeline and automatic dependency setup for supported LoRAs. Full phone generation has not been verified. |
 | Speech-to-text | Android on-device microphone dictation and experimental Whisper/Zipformer WAV transcription. |
 | Text-to-speech | Android offline voices and experimental Woof, Kitten TTS 2 Pico, BlueV3 English and Kokoro. The APK also includes a Piper adapter for compatible recipes. |
@@ -92,15 +92,15 @@ See [the rc8 update validation record](docs/VALIDATION-rc8.txt), [the rc7 UI val
 
 ## Website
 
-The [RunLocal website](https://runlocal-android.vercel.app/) includes [installation and troubleshooting](https://runlocal-android.vercel.app/support) and an [assistant guide](https://runlocal-android.vercel.app/llms.txt). Vercel is connected to this GitHub repository and deploys [`website/`](website/) to production when changes are pushed to `main`. The [GitHub Pages mirror](https://07rjain.github.io/runlocal/) is published by `.github/workflows/pages.yml` when the website changes on `main`.
+The [RunLocal website](https://runlocal-android.vercel.app/) includes [installation and troubleshooting](https://runlocal-android.vercel.app/support), a [privacy policy](https://07rjain.github.io/runlocal/privacy.html), and an [assistant guide](https://runlocal-android.vercel.app/llms.txt). Vercel is connected to this GitHub repository and deploys [`website/`](website/) to production when changes are pushed to `main`. The [GitHub Pages mirror](https://07rjain.github.io/runlocal/) is published by `.github/workflows/pages.yml` when the website changes on `main`.
 
 Run `python3 scripts/check_website.py website` to check local links and markup. The landing page checks the public GitHub Releases API for the newest published APK and keeps its bundled download link available if the API is unreachable.
 
-## Releases and update notifications
+## Releases and Google Play
 
-[CHANGELOG.md](CHANGELOG.md) records the development versions. [AGENTS.md](AGENTS.md) explains the stack, architecture, invariants and validation workflow for coding agents. [RELEASING.md](RELEASING.md) covers signed/minified APKs, protected signing secrets, versioning, draft releases and update metadata.
+[CHANGELOG.md](CHANGELOG.md) records the development versions. [AGENTS.md](AGENTS.md) explains the stack, architecture, invariants and validation workflow for coding agents. [RELEASING.md](RELEASING.md) and [docs/PLAY-STORE-RELEASE.md](docs/PLAY-STORE-RELEASE.md) cover the two-stage `code → GitHub → GitHub Release → Google Play` pipeline, Play App Signing, store declarations, and signed `.aab` / `.apk` verification.
 
-Official builds check for published **stable** releases by default. Enable **Include release candidates (experimental)** in **history → App updates** to receive development versions. Use **Check now** for a manual check. Automatic checks run about once a day when enabled, subject to Android scheduling. Update notices and notifications lead to **Download and install** in RunLocal. Android may ask you to allow installs from RunLocal the first time and confirm an installation when required by your phone. RunLocal verifies the published hash, app ID, version, and signing certificate before handing off the update. Local inference remains usable offline. Checks and downloads send no chats or model files.
+Play Store builds (`-Prunlocal.distribution=play`) omit self-update permissions and `PackageInstaller` bytecode completely, bundle `SYMBOL_TABLE` native debug symbols, and include in-app **Privacy policy**, **Open-source licenses**, and **Report output** controls. Direct GitHub builds retain optional daily release checks under **Chat → ☰ → App updates**. Verified model backups in `Downloads/RunLocalModels/` can be restored offline in one tap under **Models → Saved model backups**.
 
 ## Source and release preparation
 

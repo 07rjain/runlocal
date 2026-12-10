@@ -15,7 +15,7 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css?v=6">
   <script src="release.js?v=3" defer></script>
-  <script src="phone-demo.js" defer></script>
+  <script src="phone-demo.js?v=4" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -35,15 +35,15 @@
   <main id="main">
     <section class="wrap hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <a class="release-link" id="release-link" href="https://github.com/07rjain/runlocal/releases/tag/v1.0.0-rc14">
+        <a class="release-link" id="release-link" href="https://github.com/07rjain/runlocal/releases/tag/v1.0.0-rc16">
           <span class="status-dot" aria-hidden="true"></span>
-          <span id="release-status" data-version-code="20">1.0.0-rc14 preview</span>
+          <span id="release-status" data-version-code="22">1.0.0-rc16 preview</span>
           <span class="release-chevron" aria-hidden="true">›</span>
         </a>
         <h1 id="hero-title"><span>Download a model.</span> <span>Go offline.</span></h1>
-        <p>Chat, generate images, speak text, transcribe audio, and read text from photos on Android. Download a compatible model to use it offline.</p>
+        <p>Chat, generate images, speak text, transcribe audio, read documents, and explore local worlds on Android. Download a compatible model to use it offline.</p>
         <div class="hero-actions">
-          <a class="button" id="apk-link" href="https://github.com/07rjain/runlocal/releases/download/v1.0.0-rc14/runlocal-1.0.0-rc14-arm64.apk">
+          <a class="button" id="apk-link" href="https://github.com/07rjain/runlocal/releases/download/v1.0.0-rc16/runlocal-1.0.0-rc16-arm64.apk">
             Download Android APK
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>
           </a>
@@ -52,7 +52,7 @@
         <p class="platform">Android 12+ on 64-bit ARM phones</p>
       </div>
 
-      <figure class="phone-demo" aria-label="RunLocal chat example">
+      <figure class="phone-demo" aria-label="RunLocal phone demo">
         <div class="phone-frame">
           <div class="phone-screen">
             <div class="phone-status" aria-hidden="true">
@@ -62,38 +62,43 @@
                 <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="7" width="17" height="10" rx="2"/><path d="M22 10v4"/><path d="M6 10h10v4H6z" fill="currentColor" stroke="none"/></svg>
               </div>
             </div>
-            <div class="phone-header">
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>
-              <div>
-                <strong>Qwen3 0.6B <span aria-hidden="true">▾</span></strong>
-                <small>Text chat · CPU only</small>
+            <div class="phone-panel" id="demo-chat">
+              <div class="phone-header">
+                <strong id="demo-model-name">Qwen3 0.6B</strong>
+                <small>Interactive demo</small>
               </div>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/></svg>
-            </div>
-            <div class="phone-conversation">
-              <p class="phone-prompt"><span class="visually-hidden">You: </span>What should I pack for an overnight train?</p>
-              <div class="phone-reply">
-                <span class="phone-reply-name">RunLocal</span>
-                <div class="phone-reply-copy">
-                  <p>Keep a small bag handy with earplugs, a charger, and a bottle of water. Bring a light layer for the morning.</p>
-                  <p class="phone-stream" aria-hidden="true" hidden></p>
+              <div class="phone-conversation" role="log" aria-label="Demo conversation" aria-atomic="true" tabindex="0">
+                <p class="phone-prompt"><span class="visually-hidden">You: </span><span id="demo-message">What should I pack for an overnight train?</span></p>
+                <div class="phone-reply">
+                  <span class="phone-reply-name">Demo reply</span>
+                  <p>This is a demo. Try the RunLocal app to get a real reply.</p>
                 </div>
-                <svg class="phone-speaker" aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M3 9h4l5-5v16l-5-5H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/></svg>
               </div>
+              <form class="phone-composer" hidden>
+                <label class="visually-hidden" for="demo-prompt">Your message</label>
+                <div class="phone-compose-row">
+                  <textarea id="demo-prompt" rows="1" placeholder="Write a message…" enterkeyhint="send" required></textarea>
+                  <button class="phone-send" type="submit" aria-label="Send message">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+                  </button>
+                </div>
+              </form>
             </div>
-            <div class="phone-composer" aria-hidden="true">
-              <span>Message…</span>
-              <div class="phone-tools">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14"/></svg>
-                <small>On device</small>
-                <svg viewBox="0 0 24 24" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 12a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></svg>
-                <span class="phone-send"><svg viewBox="0 0 24 24" fill="none"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></span>
+            <div class="phone-panel" id="demo-models" hidden>
+              <div class="phone-header">
+                <strong>Chat models</strong>
+                <small>Choose a model for this demo</small>
               </div>
+              <ul class="phone-models">
+                <li><button type="button" aria-pressed="true"><strong>Qwen3 0.6B</strong><small>LiteRT-LM · 347 MB</small></button></li>
+                <li><button type="button" aria-pressed="false"><strong>LFM3 1.7B</strong><small>LiteRT-LM · 1.44 GB</small></button></li>
+                <li><button type="button" aria-pressed="false"><strong>Qwen2.5 0.5B GGUF</strong><small>llama.cpp · 429 MB</small></button></li>
+              </ul>
             </div>
-            <div class="phone-tabs" aria-hidden="true">
-              <span class="phone-tab-selected"><svg viewBox="0 0 24 24" fill="none"><path d="M7 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6l-5 4zM8 9h8m-8 4h5"/></svg>Chat</span>
-              <span><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01m-.01 10h.01m5-10h5m-5 10h5"/></svg>Models</span>
-            </div>
+            <nav class="phone-tabs" aria-label="Phone demo views" hidden>
+              <button type="button" aria-controls="demo-chat" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M7 18H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6l-5 4zM8 9h8m-8 4h5"/></svg>Chat</button>
+              <button type="button" aria-controls="demo-models" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01m-.01 10h.01m5-10h5m-5 10h5"/></svg>Models</button>
+            </nav>
             <div class="phone-gesture" aria-hidden="true"></div>
           </div>
         </div>
@@ -116,7 +121,7 @@
             <dt>Chat</dt>
             <dd>
               <strong>Qwen3, LFM3, and Qwen2.5 GGUF</strong>
-              <p>Stream replies with compatible LiteRT-LM models on CPU or GPU, depending on the export and phone. Run compatible single-file instruct GGUF models on CPU.</p>
+              <p>Stream replies with compatible LiteRT-LM models or single-file instruct GGUF models, with explicit per-model CPU or GPU selection depending on the export and phone.</p>
               <p>Try <strong>Qwen3 0.6B Thinking</strong> (347 MB) for short questions. Tap <strong>Show reasoning</strong> to see the model’s reasoning. This model is experimental.</p>
             </dd>
           </div>
@@ -124,14 +129,14 @@
             <dt>Images</dt>
             <dd>
               <strong>Stable Diffusion 1.5 and SDXL Base</strong>
-              <p>Generate an image from a prompt or attach a starting image. Both run on CPU. SDXL Base is experimental.</p>
+              <p>Generate an image from a prompt or attach a starting image on CPU or OpenCL GPU. SDXL Base is experimental.</p>
             </dd>
           </div>
           <div>
             <dt>Text-to-speech</dt>
             <dd>
               <strong>Woof, Kitten TTS 2 Pico, BlueV3 Noa, and Kokoro</strong>
-              <p>Speak text with a downloaded voice or read replies aloud with Android’s offline voices. <a href="https://underdog.ai">Voice by Underdog Woof</a>.</p>
+              <p>Speak text offline with a downloaded voice (CPU or NNAPI) or read replies aloud with Android’s offline voices. <a href="https://underdog.ai">Voice by Underdog Woof</a>.</p>
             </dd>
           </div>
           <div>
@@ -144,8 +149,15 @@
           <div>
             <dt>OCR</dt>
             <dd>
-              <strong>Cactus Mirage and Tesseract</strong>
-              <p>Select an OCR model in Chat to add an image or take a photo. Mirage reads printed Latin-script text. Tesseract offers English and Hindi language packs.</p>
+              <strong>PaddleOCR-VL 1.6, Cactus Mirage, and Tesseract</strong>
+              <p>Select an OCR model in Chat to add an image or take a photo. Experimental <strong>PaddleOCR-VL 1.6 (INT8)</strong> reads text, tables, LaTeX formulas, charts, and seals across 109 languages. Mirage reads printed Latin-script text, and Tesseract offers English and Hindi packs.</p>
+            </dd>
+          </div>
+          <div>
+            <dt>Worlds</dt>
+            <dd>
+              <strong>TinyRealm-45M</strong>
+              <p>Explore four experimental action-conditioned 256×256 local worlds (Red-Rock Canyon, Neon Skyway, Aurora Fjord, and Volcanic Trench) via ONNX Runtime on CPU or NNAPI.</p>
             </dd>
           </div>
         </dl>
@@ -165,15 +177,15 @@
         <dl class="model-list">
           <div>
             <dt>Chat</dt>
-            <dd>LiteRT-LM for compatible <code>.litertlm</code> exports, with a separate Qwen3 thinking adapter. llama.cpp for complete single-file instruct GGUF models on CPU.</dd>
+            <dd>LiteRT-LM 0.19.1 for compatible <code>.litertlm</code> exports (CPU or GPU), with a separate Qwen3 thinking adapter. llama.cpp for complete single-file instruct GGUF models on CPU or OpenCL GPU.</dd>
           </div>
           <div>
             <dt>Images</dt>
-            <dd>stable-diffusion.cpp for Stable Diffusion 1.x and SDXL Base checkpoints. The experimental MOSS Image SFT setup uses a matching base and LoRA.</dd>
+            <dd>stable-diffusion.cpp for Stable Diffusion 1.x and SDXL Base checkpoints on CPU or OpenCL GPU. The experimental MOSS Image SFT setup uses a matching base and LoRA.</dd>
           </div>
           <div>
             <dt>Text-to-speech</dt>
-            <dd>Woof, Kitten TTS 2 Pico English, BlueV3 English, and sherpa-onnx for Kokoro and Piper. Piper needs a compatible catalog recipe with a pronunciation lexicon.</dd>
+            <dd>Native Underdog Woof, Kitten TTS 2 Pico English, BlueV3 English (ONNX Runtime CPU/NNAPI), and sherpa-onnx for Kokoro and Piper. Piper needs a compatible catalog recipe with a pronunciation lexicon.</dd>
           </div>
           <div>
             <dt>Transcription</dt>
@@ -181,7 +193,11 @@
           </div>
           <div>
             <dt>OCR</dt>
-            <dd>Cactus Mirage for printed Latin-script text on ARM64 and Tesseract for downloadable LSTM language packs.</dd>
+            <dd>LiteRT-LM 0.19.1 multimodal vision OCR (<code>litert-ocr-v1</code>) for PaddleOCR-VL 1.6, Cactus Mirage for printed Latin-script text on ARM64, and Tesseract for downloadable LSTM language packs.</dd>
+          </div>
+          <div>
+            <dt>Worlds</dt>
+            <dd>Native ONNX Runtime (<code>tinyrealm-v1</code>) on CPU or NNAPI for experimental interactive 256×256 action-conditioned worlds.</dd>
           </div>
         </dl>
       </div>
@@ -207,6 +223,7 @@
     <a class="brand" href="index.html"><img src="favicon.svg" alt="" width="25" height="25">RunLocal</a>
     <nav aria-label="Resources">
       <a href="support.html">Support</a>
+      <a href="privacy.html">Privacy</a>
       <a href="https://github.com/07rjain/runlocal/blob/main/CONTRIBUTING.md">Contribute</a>
       <a href="https://github.com/07rjain/runlocal">Source code</a>
       <a href="llms.txt">llms.txt</a>

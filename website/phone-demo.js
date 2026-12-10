@@ -2,40 +2,57 @@
   const demo = document.querySelector('.phone-demo');
   if (!demo) return;
 
-  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (motion.matches || !('IntersectionObserver' in window)) return;
+  const composer = demo.querySelector('.phone-composer');
+  const prompt = demo.querySelector('#demo-prompt');
+  const conversation = demo.querySelector('.phone-conversation');
+  const message = demo.querySelector('#demo-message');
+  const modelName = demo.querySelector('#demo-model-name');
+  const navigation = demo.querySelector('.phone-tabs');
+  const views = Array.from(navigation.querySelectorAll('button'), button => ({
+    button,
+    panel: demo.querySelector('#' + button.getAttribute('aria-controls')),
+  }));
+  const modelButtons = demo.querySelectorAll('.phone-models button');
 
-  const copy = demo.querySelector('.phone-reply-copy');
-  const stream = demo.querySelector('.phone-stream');
-  const words = copy.firstElementChild.textContent.trim().split(/\s+/);
-  let timer;
-
-  function finish() {
-    window.clearTimeout(timer);
-    copy.classList.remove('is-streaming');
-    stream.hidden = true;
-    stream.textContent = '';
+  function showView(activeId) {
+    for (const { button, panel } of views) {
+      const active = panel.id === activeId;
+      panel.hidden = !active;
+      button.setAttribute('aria-pressed', String(active));
+    }
   }
 
-  const observer = new IntersectionObserver(entries => {
-    if (motion.matches || !entries.some(entry => entry.isIntersecting)) return;
-    observer.disconnect();
+  for (const { button, panel } of views) {
+    button.addEventListener('click', () => showView(panel.id));
+  }
 
-    stream.hidden = false;
-    copy.classList.add('is-streaming');
-    let count = 0;
-    function next() {
-      stream.textContent = words.slice(0, ++count).join(' ');
-      timer = window.setTimeout(count === words.length ? finish : next, 85);
-    }
-    timer = window.setTimeout(next, 380);
-  }, { threshold: 0.55 });
+  for (const button of modelButtons) {
+    button.addEventListener('click', () => {
+      for (const model of modelButtons) {
+        model.setAttribute('aria-pressed', String(model === button));
+      }
+      modelName.textContent = button.querySelector('strong').textContent;
+      showView('demo-chat');
+      prompt.focus({ preventScroll: true });
+    });
+  }
 
-  observer.observe(demo.querySelector('.phone-frame'));
-  motion.addEventListener('change', () => {
-    if (motion.matches) {
-      observer.disconnect();
-      finish();
-    }
+  composer.addEventListener('submit', event => {
+    event.preventDefault();
+    const text = prompt.value.trim();
+    if (!text) return;
+
+    message.textContent = text;
+    prompt.value = '';
+    conversation.scrollTop = conversation.scrollHeight;
   });
+
+  prompt.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    composer.requestSubmit();
+  });
+
+  navigation.hidden = false;
+  composer.hidden = false;
 })();

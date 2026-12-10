@@ -1,37 +1,40 @@
 # RunLocal
 
-> RunLocal is a native Android app for offline chat, image generation, text-to-speech, audio transcription, and OCR. Install the signed ARM64 APK and browse supported downloads in Models > Add model.
+> RunLocal is a native Android app for offline chat, image generation, text-to-speech, audio transcription, document OCR, and interactive local worlds. Install on Android 12+ ARM64 phones and browse verified model downloads in Models > Add model.
 
-RunLocal targets Android 12 (API 31) or later on ARM64. Model weights download separately. Compatibility and usable model size depend on available RAM and chipset. The app is distributed through GitHub Releases. Read the release notes for the current build status and limitations.
+RunLocal targets Android 12 (API 31) or later on ARM64. Model weights download separately with SHA-256 verification. Compatibility and usable model size depend on available RAM, SoC, and GPU/NNAPI drivers. Read the release notes for the current candidate status and limitations.
 
 ## Start here
 
-- [RunLocal website](https://runlocal-android.vercel.app/): product overview and APK download. Also available on [GitHub Pages](https://07rjain.github.io/runlocal/).
-- [Signed APKs and release notes](https://github.com/07rjain/runlocal/releases): use the versioned runlocal-*-arm64.apk asset and its SHA256SUMS.
-- [Installation and troubleshooting](https://runlocal-android.vercel.app/support): install and update APKs, address model failures, and configure offline speech.
+- [RunLocal website](https://runlocal-android.vercel.app/): product overview and download. Also available on [GitHub Pages](https://07rjain.github.io/runlocal/).
+- [Privacy policy](https://07rjain.github.io/runlocal/privacy.html): on-device processing, zero telemetry, permissions, and local model backups.
+- [Releases and bundles](https://github.com/07rjain/runlocal/releases): signed Play Store `.aab` bundles, direct ARM64 APKs, and SHA256SUMS.
+- [Installation and troubleshooting](https://runlocal-android.vercel.app/support): install, restore model backups, address model failures, and configure offline speech.
 - [Usage and model compatibility](https://github.com/07rjain/runlocal#model-support): supported model formats and device requirements.
+- [Play Store release guide](https://github.com/07rjain/runlocal/blob/main/docs/PLAY-STORE-RELEASE.md): store listing, declarations, and automated GitHub Release to Google Play publishing.
 - [Issue tracker](https://github.com/07rjain/runlocal/issues): report reproducible bugs with app version, phone model, Android version, and model details. Remove private prompts, images, and file paths.
 
 ## Model support
 
-- Chat supports compatible .litertlm exports through LiteRT-LM and single-file instruct GGUF exports through llama.cpp on CPU. In rc14 or later, select the experimental Qwen3 0.6B Thinking export (347 MB) and tap Show reasoning on a short reply.
-- Images use complete Stable Diffusion 1.x or experimental SDXL Base checkpoints on CPU. MOSS Image SFT has an experimental setup flow with a matching base and LoRA.
-- Text-to-speech uses Android's offline voices or downloaded Woof, Kitten TTS 2 Pico, BlueV3 Noa, and Kokoro models. The bundled Piper adapter requires a compatible catalog recipe.
-- Chat offers recording and mono 16-bit PCM WAV imports up to two minutes with an installed transcription model such as Whisper Tiny English or Zipformer Small English. Android's offline recognizer provides separate microphone dictation.
-- OCR supports Cactus Mirage for printed Latin-script text on ARM64 and Tesseract LSTM packs for English and Hindi.
+- Chat supports compatible .litertlm exports through LiteRT-LM 0.19.1 (CPU or GPU) and single-file instruct GGUF exports through llama.cpp (CPU or OpenCL GPU). Select the experimental Qwen3 0.6B Thinking export (347 MB) and tap Show reasoning on a reply.
+- Images use complete Stable Diffusion 1.x or experimental SDXL Base checkpoints through stable-diffusion.cpp (CPU or OpenCL GPU). MOSS Image SFT has an experimental setup flow with a matching base and LoRA.
+- Text-to-speech uses Android's offline voices or downloaded Woof, Kitten TTS 2 Pico, BlueV3 Noa, and Kokoro models (CPU or NNAPI). The bundled Piper adapter requires a compatible catalog recipe.
+- Transcription supports recording and mono 16-bit PCM WAV imports up to two minutes with Whisper Tiny English or Zipformer Small English. Android's offline recognizer provides separate microphone dictation.
+- OCR supports experimental PaddleOCR-VL 1.6 (INT8) via LiteRT-LM 0.19.1 (`litert-ocr-v1`: text, table, LaTeX formula, chart, and seal modes across 109 languages), Cactus Mirage for printed Latin-script text on ARM64, and Tesseract LSTM packs for English and Hindi.
+- Worlds supports experimental TinyRealm-45M (`tinyrealm-v1`), an action-conditioned 256×256 local world model via native ONNX Runtime (CPU or NNAPI).
 - Compatibility depends on the exact export and bundled adapter. Arbitrary ONNX graphs, .task files, general Cactus bundles, and video models require additional support.
 
-## Setup and updates
+## Setup, backups, and updates
 
-1. Install the signed APK over an existing installation to preserve app data. Android checks signing continuity and may ask the user to approve installation.
-2. Open Models > Add model to browse by task and check download and memory estimates. Refresh catalog checks GitHub for new compatible listings. Supported Hugging Face links and file imports are under Other ways to add a model.
-3. Select an installed text, voice, image, OCR, or transcription model at the top of Chat. OCR offers image import and camera capture. Local inference is available offline after setup.
-4. From rc13 or later, open Chat > history > App updates and check for a new version. Opt in to Include release candidates (experimental) for previews. Use Download and install inside RunLocal. Older versions need one manual update to enable in-app downloads.
+1. Open Models > Add model to browse by task and check download and memory estimates. Refresh catalog checks GitHub for new compatible listings. Supported Hugging Face links and file imports are under Other ways to add a model.
+2. Downloaded model weights are optionally backed up to `Downloads/RunLocalModels/` (zero extra permissions via Scoped Storage) so they can be restored offline in one tap under Models > Saved model backups across reinstalls.
+3. Select an installed text, voice, image, OCR, transcription, or world model in Chat or Models. Per-model CPU/GPU selection is saved per model with no silent fallback.
+4. Google Play builds update through Google Play and omit self-update permissions and bytecode completely. Direct GitHub APK builds support optional release checks under Chat > history > App updates.
 
-RunLocal uses the network for requested model and app downloads, catalog refreshes, and optional GitHub release checks. Chats, prompts, generated images, and model files stay local unless the user deliberately shares or exports them. RunLocal has no account, analytics SDK, cloud inference, or network speech fallback.
+RunLocal uses the network only for requested model downloads, catalog refreshes, and optional GitHub release checks (GitHub edition only). Chats, prompts, generated images, audio, and model files stay local unless the user deliberately shares or exports them. RunLocal has no account, analytics SDK, cloud inference, or network speech fallback.
 
 ## Source and licenses
 
 - [Source and build instructions](https://github.com/07rjain/runlocal#build-and-verify): Apache-2.0 application code.
-- [Third-party notices](https://github.com/07rjain/runlocal/blob/main/THIRD_PARTY_NOTICES.md): bundled runtime notices.
-- [Woof license](https://github.com/07rjain/runlocal/blob/main/app/src/main/assets/licenses/UNDERDOG-WOOF-LICENSE): Underdog Non-Commercial License 1.0. Credit: Voice by Underdog Woof.
+- [Third-party notices](https://github.com/07rjain/runlocal/blob/main/THIRD_PARTY_NOTICES.md): bundled runtime notices (also viewable offline in-app under About & device > Open-source licenses).
+- [Woof license](https://github.com/07rjain/runlocal/blob/main/app/src/main/assets/licenses/UNDERDOG-WOOF-LICENSE): Underdog Non-Commercial License 1.0. Credit: Voice by Underdog Woof (https://underdog.ai).
