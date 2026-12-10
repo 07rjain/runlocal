@@ -51,9 +51,10 @@
           <ul>
             <li><strong>Model downloads:</strong> Downloading a model connects directly from your device to <a href="https://huggingface.co">Hugging Face</a> to fetch public, pinned model weights and verify their SHA-256 digests.</li>
             <li><strong>Catalog refresh:</strong> Tapping <strong>Refresh catalog</strong> fetches the public JSON catalog file from GitHub (<code>07rjain/runlocal</code>).</li>
+            <li><strong>Optional in-app AI output reports:</strong> Only if you explicitly tap the flag icon on a generated reply or image and press <strong>Submit report</strong>, RunLocal sends the selected report category, output type (text or image), model name, app version, and any optional note you type over HTTPS to our report endpoint (<code>runlocal-android.vercel.app/api/report</code>) so the developer can review safety issues. Chat history, prompts, generated replies, images, and personal identifiers are never attached automatically.</li>
             <li><strong>App updates:</strong> Google Play builds receive updates exclusively through Google Play and do not check GitHub for APK updates. Direct GitHub APK builds can optionally check public GitHub Releases metadata when enabled.</li>
           </ul>
-          <p>RunLocal never sends chats, prompts, images, audio, model files, or personal identifiers to any server. Standard HTTP connection metadata (such as your IP address) is handled by Hugging Face or GitHub when you fetch files from them.</p>
+          <p>Outside of an optional report you explicitly submit, RunLocal never sends any user text to a server. Standard HTTP connection metadata (such as your IP address) is handled by Hugging Face, GitHub, or Vercel when you initiate a network request.</p>
         </section>
 
         <section id="permissions">

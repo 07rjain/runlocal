@@ -637,33 +637,121 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun removeLocalOutput(message: ChatLine): Boolean {
+        if (pendingGeneration?.chatId == chat.id) {
+            toast("Wait for the current reply to finish before removing an output.")
+            return false
+        }
+        chat.messages.removeAll { it.id == message.id }
+        if (message.image.isNotBlank()) runCatching { File(message.image).delete() }
+        chats.save(chat)
+        worker.execute { runCatching { engine.close() } }
+        render()
+        return true
+    }
+
     private fun reportOutput(message: ChatLine) {
         val modelName = chat.modelLabel.ifBlank { chat.model.ifBlank { "local model" } }
-        AlertDialog.Builder(this)
+        val outputType = if (message.image.isNotBlank()) "image" else "text"
+        val panel = column().apply { setPadding(dp(20), dp(12), dp(20), dp(8)) }
+        add(panel, text(
+            "Outputs are generated locally by third-party open-weight models ($modelName). " +
+                "Submitting sends only the reason, model name, app version, and any optional note you write below—never your chats or images.",
+            12.5f, muted
+        ))
+
+        val reasons = ReportReason.entries
+        val radioGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
+        reasons.forEachIndexed { index, reason ->
+            radioGroup.addView(RadioButton(this).apply {
+                id = View.generateViewId()
+                tag = reason
+                text = reason.label
+                setTextColor(ink)
+                textSize = 14f
+                minHeight = dp(44)
+                isChecked = index == 0
+            })
+        }
+        add(panel, radioGroup, top = 10)
+
+        val noteInput = EditText(this).apply {
+            hint = "Optional note (do not include private info)"
+            setTextColor(ink)
+            setHintTextColor(muted)
+            textSize = 14f
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP or Gravity.START
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = shape(Color.WHITE, 12, line)
+            filters = arrayOf(android.text.InputFilter.LengthFilter(ContentReport.MAX_NOTE_CHARS))
+        }
+        add(panel, noteInput, top = 10)
+
+        val removeBox = CheckBox(this).apply {
+            text = "Also remove this output from this device"
+            setTextColor(ink)
+            textSize = 13.5f
+            minHeight = dp(48)
+            isChecked = true
+        }
+        add(panel, removeBox, top = 8)
+
+        val statusText = text("", 12.5f, muted).apply {
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        add(panel, statusText, top = 6)
+
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Report AI output")
-            .setMessage(
-                "This output was generated locally on your phone by a third-party open-weight model ($modelName). " +
-                    "RunLocal never sends your prompts, replies, or images to a server.\n\n" +
-                    "You can remove this output from your device, or open GitHub Issues to report a model or app issue."
-            )
-            .setPositiveButton("Remove output") { _, _ ->
-                if (pendingGeneration?.chatId == chat.id) {
-                    toast("Wait for the current reply to finish before removing an output.")
-                    return@setPositiveButton
-                }
-                chat.messages.removeAll { it.id == message.id }
-                if (message.image.isNotBlank()) runCatching { File(message.image).delete() }
-                chats.save(chat)
-                worker.execute { runCatching { engine.close() } }
-                toast("Output removed from this device.")
-                render()
-            }
-            .setNeutralButton("Report issue  ↗") { _, _ ->
-                val title = Uri.encode("AI output issue ($modelName)")
-                openUrl("https://github.com/07rjain/runlocal/issues/new?title=$title")
+            .setView(ScrollView(this).apply { addView(panel) })
+            .setPositiveButton("Submit report", null)
+            .setNeutralButton("Remove only") { _, _ ->
+                if (removeLocalOutput(message)) toast("Output removed from this device.")
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+
+        dialog.show()
+        val submitButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        submitButton.setOnClickListener {
+            val selectedButton = radioGroup.findViewById<RadioButton>(radioGroup.checkedRadioButtonId)
+            val reason = (selectedButton?.tag as? ReportReason) ?: ReportReason.HARMFUL
+            val report = ContentReport(
+                reason = reason,
+                outputType = outputType,
+                model = modelName,
+                appVersion = BuildConfig.VERSION_NAME,
+                note = noteInput.text?.toString().orEmpty()
+            )
+            submitButton.isEnabled = false
+            noteInput.isEnabled = false
+            statusText.setTextColor(muted)
+            statusText.text = "Sending report…"
+            statusText.visibility = View.VISIBLE
+            catalogWorker.execute {
+                val result = runCatching { ContentReporter.submit(report) }
+                runOnUiThread {
+                    if (destroyed || !dialog.isShowing) return@runOnUiThread
+                    result.onSuccess {
+                        val removed = if (removeBox.isChecked) removeLocalOutput(message) else false
+                        dialog.dismiss()
+                        toast(
+                            if (removed) "Report sent and output removed. Thank you."
+                            else "Report sent to the developer. Thank you."
+                        )
+                    }.onFailure { err ->
+                        submitButton.isEnabled = true
+                        noteInput.isEnabled = true
+                        statusText.setTextColor(Color.rgb(165, 52, 42))
+                        statusText.text = err.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not send report. Check your internet connection and try again."
+                    }
+                }
+            }
+        }
     }
 
     private fun showLicensesDialog() {

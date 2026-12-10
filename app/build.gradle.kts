@@ -10,8 +10,10 @@ require(runlocalAbis.isNotEmpty() && runlocalAbis.all { it in listOf("arm64-v8a"
 val distribution = providers.gradleProperty("runlocal.distribution").orElse("github").get()
 require(distribution in listOf("github", "play")) { "runlocal.distribution must be 'github' or 'play'" }
 val releaseRepository = providers.gradleProperty("runlocal.repository").orElse("07rjain/runlocal").get()
+val reportEndpoint = providers.gradleProperty("runlocal.reportEndpoint").orElse("https://runlocal-android.vercel.app/api/report").get()
 val selfUpdatesEnabled = distribution != "play"
 require(releaseRepository.isEmpty() || Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(releaseRepository))
+require(reportEndpoint.isEmpty() || reportEndpoint.startsWith("https://")) { "runlocal.reportEndpoint must be empty or https://" }
 val signingPath = providers.environmentVariable("RUNLOCAL_KEYSTORE").orNull
 val blueOutput = layout.buildDirectory.dir("blue-phonemizer")
 
@@ -27,6 +29,7 @@ android {
         versionName = "1.0.0-rc16"
         ndk { abiFilters += runlocalAbis }
         buildConfigField("String", "RELEASE_REPOSITORY", "\"$releaseRepository\"")
+        buildConfigField("String", "REPORT_ENDPOINT", "\"$reportEndpoint\"")
         buildConfigField("boolean", "SELF_UPDATES_ENABLED", selfUpdatesEnabled.toString())
         externalNativeBuild {
             cmake {

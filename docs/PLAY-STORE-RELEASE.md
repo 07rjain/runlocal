@@ -31,6 +31,13 @@ RunLocal uses a two-stage pipeline: **`code → GitHub → GitHub Release → Go
 4. **Configure the `play-store` GitHub environment:**
    - In GitHub → **Settings → Environments**, create a protected environment named `play-store`.
    - Add secret `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` containing the service account JSON key.
+5. **Configure Telegram delivery for in-app AI output reports (Vercel):**
+   - Message `@BotFather` on Telegram → `/newbot` → copy the bot token.
+   - Start a chat with your new bot (or add it to a private Telegram group/channel) and get your numeric `chat_id` (e.g., via `https://api.telegram.org/bot<TOKEN>/getUpdates` after sending the bot one message).
+   - In your Vercel project (`runlocal-android`) → **Settings → Environment Variables** (Production & Preview), add:
+     - `TELEGRAM_BOT_TOKEN` = your BotFather token
+     - `TELEGRAM_CHAT_ID` = your target numeric chat ID
+   - Redeploy (or push `main`) so `https://runlocal-android.vercel.app/api/report` goes live and forwards in-app reports privately to Telegram.
 
 ---
 
@@ -79,13 +86,14 @@ RunLocal uses a two-stage pipeline: **`code → GitHub → GitHub Release → Go
 - Published automatically from [`website/privacy.html`](../website/privacy.html) via GitHub Pages (`.github/workflows/pages.yml`) and linked inside the app under **Chat → ☰ → About & device → Privacy policy ↗**.
 
 ### Data Safety Form
-- **Does your app collect or share any of the required user data types?** → **No**
-- **Explanation (if prompted):** RunLocal contains no analytics, ads, crash-reporting SDKs, or user accounts. All inference (text, image, OCR, speech, transcription, world generation) runs locally on the device. Optional user-initiated model downloads connect directly to Hugging Face (`huggingface.co`), and tapping *Refresh catalog* reads the public JSON catalog from GitHub (`07rjain/runlocal`). No prompts, conversations, photos, audio, or personal identifiers are transmitted.
+- **Does your app collect or share any of the required user data types?** → **Yes (optional user-submitted reports only)** — *or disclose accurately:*
+  - **User-generated content → Other user-generated content** (optional note typed by the user when submitting an in-app AI output report): **Collected = Yes (Optional)**, **Shared = No**, **Purpose = App functionality / Fraud prevention, security, and compliance**, **Encrypted in transit = Yes (HTTPS)**, **Processed ephemerally / not linked to user identity**.
+  - Everything else (chats, prompts, photos, audio, generated images, model files) stays 100% on-device. No analytics, ads, crash-reporting SDKs, or user accounts.
 
 ### AI-Generated Content Declaration
 - **Does your app include AI-generated content features?** → **Yes** (on-device text chat and image generation using user-downloaded third-party open-weight models).
-- **In-app safeguards & reporting:**
-  - Every completed AI-generated text reply and generated image includes an in-app **Report output** (flag) action allowing users to immediately remove the output from their device or report a model/app issue on GitHub Issues without automatically uploading private prompts.
+- **In-app safeguards & reporting (complies with Google Play `answer/13985936`):**
+  - Every completed AI-generated text reply and generated image includes an in-app **Report AI output** (flag) dialog that lets users select a reason (*Harmful or dangerous*, *Hate speech or harassment*, *Sexually explicit*, *Inaccurate or other issue*), optionally add a short note, optionally remove the output locally, and **submit the report directly to the developer without leaving the app** (HTTPS `POST` to `/api/report`, delivered privately to the developer via Telegram).
   - **About & device** and the Privacy Policy clearly disclose that outputs are generated locally by third-party open-weight models and may be inaccurate.
   - Keep all store listing text, screenshots, and demo prompts strictly safe-for-work.
 
