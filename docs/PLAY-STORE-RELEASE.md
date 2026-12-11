@@ -126,10 +126,13 @@ Play Console requires a written justification and a short (~15–30 s) screen-re
 
 ## 5. Pre-Production Rollout Checklist
 
-- [ ] Verify `https://07rjain.github.io/runlocal/privacy.html` loads over HTTPS after pushing `main`.
-- [ ] Complete physical ARM64 phone acceptance in [`V1-READINESS.md`](../V1-READINESS.md) (CPU/GPU chat, image generation, OCR, speech/transcription, world model, low-RAM & thermal checks).
-- [ ] Capture 4–6 clean phone screenshots and the 2 short FGS demo videos.
-- [ ] Upload the first signed `runlocal-<version>-play.aab` to Play Console **Internal testing** and inspect the automated **Pre-Launch Report** for any crashes, ANRs, or layout/inset warnings.
+- [x] Verify `https://07rjain.github.io/runlocal/privacy.html` loads over HTTPS after pushing `main`.
+- [x] Capture 4–6 clean phone screenshots and the 2 short FGS demo videos.
+- [x] Upload the first signed `runlocal-1.1.1-play.aab` (`versionCode = 24`) to Play Console, complete all 12 App content & store setup declarations, and publish **Closed testing - Alpha** (`Policy status: No issues found`).
+- [x] Configure self-joinable **Google Group** tester access for **Closed testing - Alpha** so community testers can join without manual email entry:
+  - **Google Group:** `runlocal-testers@googlegroups.com` (`https://groups.google.com/g/runlocal-testers` — anyone on the web can join; only managers can post or view members/emails)
+  - **Opt-in (Web):** `https://play.google.com/apps/testing/app.pocket.local`
+  - **Install (Android):** `https://play.google.com/store/apps/details?id=app.pocket.local`
+- [ ] Complete physical ARM64 phone acceptance in [`V1-READINESS.md`](../V1-READINESS.md) (CPU/GPU chat, image generation, OCR, speech/transcription, world model, low-RAM & thermal checks) and inspect Play's automated **Pre-Launch Report**.
 - [ ] Configure the `play-store` GitHub environment + `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` secret so subsequent published GitHub Releases upload automatically.
-- [ ] If using a personal Google Play account created after November 2023, run **Closed testing** with at least **12 opted-in testers for 14 continuous days** before applying for Production access.
-- [ ] Bump `versionName` to stable `1.0.0` (dropping `-rcN`), tag `v1.0.0`, publish the GitHub Release, and promote to **Production**.
+- [ ] Run **Closed testing - Alpha** with at least **12 opted-in testers for 14 continuous days**, then click **Apply for production** in Play Console.
