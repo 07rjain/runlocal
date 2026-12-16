@@ -8,3 +8,5 @@ polyg2p https://github.com/maxmelichov/polyg2p cbb613499adcda2d3039861c7d347c902
 cmake 3.22.1
 cactus-android-arm64 https://huggingface.co/Cactus-Compute/cactus f4ab2741203a282c6e7b89983de2b5e5b2e805a8 4.1.4
 opencl-headers 2024.10.24 159f2a550592bae49859fee83d372acd152328fdf95c0dcd8b9409f8fad5db93
+vulkan-headers 1.4.304 5e1a06b3f27e7581b55d1dea176fd97ee0a2f299406db2f437c1d2f297ceba5b
+spirv-headers vulkan-sdk-1.4.304.0 162b864ebaf339d66953fc2c4ad974bc4f453e0f04155cd3755a85e33f408eee

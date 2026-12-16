@@ -5,10 +5,11 @@ internal object LoyalGguf {
     const val openTag = "<think>"
     const val closeTag = "</think>"
 
-    // Loyal 6GB streams 6.16 GB of TQ1_0 weights from flash via zero-copy mmap,
-    // keeping only activations + hybrid linear-attention state resident in RAM.
+    // Loyal 6GB streams 6.16 GB of TQ1_0 weights from flash via zero-copy mmap on CPU,
+    // or offloads layers to Vulkan GPU on phones with enough unified RAM.
     const val streamingRamBytes = 1536L * MIB
     const val openMinAvailableRam = 768L * MIB
+    const val gpuMinAvailableRam = 2048L * MIB
 }
 
 /**

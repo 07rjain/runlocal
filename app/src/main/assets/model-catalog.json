@@ -89,7 +89,7 @@
       "runtime": "builtin",
       "adapter": "llama-gguf-loyal-v1",
       "title": "Loyal 6GB (27B Ternary)",
-      "summary": "27B ternary reasoning model streamed from storage on CPU. Needs ~6.5 GB free storage; slow on 6–8 GB RAM phones, faster on 12+ GB.",
+      "summary": "27B ternary reasoning model (CPU flash-streamed or Vulkan GPU on 12+ GB phones). Needs ~6.5 GB free storage.",
       "license": "Apache 2.0",
       "experimental": true,
       "repo": "LoyalAI/loyal-6gb",

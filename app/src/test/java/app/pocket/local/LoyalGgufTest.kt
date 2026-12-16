@@ -29,10 +29,10 @@ class LoyalGgufTest {
         assertEquals("x <", final.text)
     }
 
-    @Test fun loyalGgufReportsCpuOnlyProcessorAndStreamingRamBudget() {
+    @Test fun loyalGgufSupportsVulkanGpuAndStreamingRamBudget() {
         val support = processorSupportFor("text:loyal", isGguf = true, textAdapter = LoyalGguf.adapter)
-        assertFalse(support.supportsGpu)
-        assertTrue(support.cpuOnlyReason.contains("TQ1_0"))
+        assertTrue(support.supportsGpu)
+        assertTrue(support.gpuEngine.contains("Vulkan"))
     }
 
     @Test fun catalogLoyal6GbEntryUsesPinnedAdapterAndFitsEightGigabytePhone() {

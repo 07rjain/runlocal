@@ -1,8 +1,11 @@
 #include <jni.h>
 #include <llama.h>
 #include <ggml-backend.h>
+#include <ggml-cpu.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -17,9 +20,67 @@ constexpr int loyal_output_limit = 1024;
 struct Session {
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
     std::unique_ptr<llama_context, decltype(&llama_free)> context{nullptr, llama_free};
+    std::unique_ptr<ggml_threadpool, decltype(&ggml_threadpool_free)> threadpool{nullptr, ggml_threadpool_free};
     std::vector<llama_token> cached_tokens;
     bool loyal_mode = false;
+
+    ~Session() {
+        if (context) llama_detach_threadpool(context.get());
+        context.reset();
+        threadpool.reset();
+        model.reset();
+    }
 };
+
+struct BigCoreTopology {
+    int count = 0;
+    bool cpumask[GGML_MAX_N_THREADS]{};
+};
+
+// Detect performance (prime + big) cores on big.LITTLE Android SoCs so GGML
+// barrier-synchronized matmuls do not stall waiting on slow in-order LITTLE cores.
+BigCoreTopology detect_big_cores() {
+    BigCoreTopology topo;
+    std::vector<std::pair<int, long long>> freqs;
+    for (int cpu = 0; cpu < GGML_MAX_N_THREADS; ++cpu) {
+        std::ifstream f("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/cpuinfo_max_freq");
+        long long khz = 0;
+        if (f >> khz && khz > 0) freqs.emplace_back(cpu, khz);
+    }
+    if (freqs.size() < 4) return topo;
+    long long min_khz = freqs.front().second;
+    long long max_khz = freqs.front().second;
+    for (const auto& [_, khz] : freqs) {
+        min_khz = std::min(min_khz, khz);
+        max_khz = std::max(max_khz, khz);
+    }
+    if (max_khz <= min_khz) return topo;
+    std::vector<std::pair<int, long long>> big;
+    for (const auto& entry : freqs) {
+        if (entry.second > min_khz) big.push_back(entry);
+    }
+    if (big.size() < 2) return topo;
+    // Prefer highest-clocked big/prime cores, capped at 6 to leave headroom for OS/UI.
+    std::sort(big.begin(), big.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    const int limit = std::min<int>(static_cast<int>(big.size()), 6);
+    for (int i = 0; i < limit; ++i) {
+        topo.cpumask[big[i].first] = true;
+    }
+    topo.count = limit;
+    return topo;
+}
+
+uint64_t read_total_ram_bytes() {
+    std::ifstream f("/proc/meminfo");
+    std::string key;
+    uint64_t kb = 0;
+    while (f >> key >> kb) {
+        if (key == "MemTotal:") return kb * 1024ULL;
+        std::string rest;
+        std::getline(f, rest);
+    }
+    return 0;
+}
 
 void fail(JNIEnv* env, const char* message) {
     if (!env->ExceptionCheck()) env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message);
@@ -112,16 +173,24 @@ Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jb
         static const bool initialized = [] { llama_backend_init(); return true; }();
         (void) initialized;
         const bool loyal = loyalMode == JNI_TRUE;
-        if (loyal && useGpu) {
-            throw std::runtime_error("Loyal 6GB ternary (TQ1_0) runs on CPU only. Choose CPU only and retry.");
-        }
         if (useGpu && !has_gpu_device()) {
-            throw std::runtime_error("OpenCL GPU processing is unavailable on this phone for llama.cpp. Choose CPU only and retry.");
+            throw std::runtime_error("Vulkan GPU processing is unavailable on this phone for llama.cpp. Choose CPU only and retry.");
         }
         auto session = std::make_unique<Session>();
         session->loyal_mode = loyal;
         auto model_params = llama_model_default_params();
-        model_params.n_gpu_layers = useGpu ? -1 : 0;
+        if (useGpu) {
+            if (loyal) {
+                const uint64_t total_ram = read_total_ram_bytes();
+                // On 10+ GiB phones (e.g. 12-16 GB RAM), offload all 64 layers to Vulkan GPU;
+                // on 8 GB phones, offload a safe subset so unified memory does not OOM.
+                model_params.n_gpu_layers = (total_ram == 0 || total_ram >= 10ULL * 1024 * 1024 * 1024) ? -1 : 28;
+            } else {
+                model_params.n_gpu_layers = -1;
+            }
+        } else {
+            model_params.n_gpu_layers = 0;
+        }
         if (loyal) {
             // Stream 6.16 GB of ternary weights directly via zero-copy mmap without repacking into anonymous RAM.
             model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
@@ -130,23 +199,39 @@ Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jb
         session->model.reset(llama_model_load_from_file(filename.c_str(), model_params));
         if (!session->model) {
             throw std::runtime_error(useGpu
-                ? "Could not load this GGUF model on the GPU. Choose CPU only and retry."
+                ? "Could not load this GGUF model on the Vulkan GPU. Choose CPU only and retry."
                 : "Could not load this chat GGUF with llama.cpp.");
         }
+        const auto big = detect_big_cores();
+        const int n_threads = big.count > 0 ? big.count : std::clamp(static_cast<int>(threads), 1, 8);
         auto context_params = llama_context_default_params();
         context_params.n_ctx = context_size;
-        context_params.n_batch = loyal ? 128 : 512;
-        context_params.n_ubatch = loyal ? 128 : 512;
-        const int clamped = std::clamp(static_cast<int>(threads), 1, 8);
-        context_params.n_threads = clamped;
-        context_params.n_threads_batch = clamped;
+        context_params.n_batch = loyal ? 256 : 512;
+        context_params.n_ubatch = loyal ? 256 : 512;
+        context_params.n_threads = n_threads;
+        context_params.n_threads_batch = n_threads;
         context_params.flash_attn_type = loyal ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_AUTO;
+        if (loyal) {
+            context_params.type_k = GGML_TYPE_Q8_0;
+            context_params.type_v = GGML_TYPE_Q8_0;
+        }
         context_params.no_perf = false;
         session->context.reset(llama_init_from_model(session->model.get(), context_params));
         if (!session->context) {
             throw std::runtime_error(useGpu
-                ? "Could not allocate the GPU context for this GGUF model. Choose CPU only or a smaller model."
+                ? "Could not allocate the Vulkan GPU context for this GGUF model. Choose CPU only or a smaller model."
                 : "Could not allocate the GGUF chat context.");
+        }
+        if (big.count > 0) {
+            auto tp_params = ggml_threadpool_params_default(big.count);
+            std::copy(std::begin(big.cpumask), std::end(big.cpumask), std::begin(tp_params.cpumask));
+            tp_params.strict_cpu = true;
+            tp_params.prio = GGML_SCHED_PRIO_MEDIUM;
+            tp_params.poll = 50;
+            session->threadpool.reset(ggml_threadpool_new(&tp_params));
+            if (session->threadpool) {
+                llama_attach_threadpool(session->context.get(), session->threadpool.get(), session->threadpool.get());
+            }
         }
         return reinterpret_cast<jlong>(session.release());
     } catch (const std::exception& error) {

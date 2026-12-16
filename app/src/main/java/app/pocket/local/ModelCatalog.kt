@@ -114,8 +114,8 @@ internal object ModelCatalog {
                 require(files.add(file.key)) { "The catalog already lists the file for $id." }
                 val text = file.role == ModelRole.TEXT
                 val processor = when {
-                    plan.textAdapter == LoyalGguf.adapter -> "CPU (ARM64 · flash-streamed)"
-                    plan.family in listOf("gguf", "sd15", "sdxl") -> "CPU or GPU (OpenCL)"
+                    plan.family == "gguf" -> "CPU or GPU (Vulkan)"
+                    plan.family in listOf("sd15", "sdxl") -> "CPU or GPU (OpenCL)"
                     else -> "CPU or GPU, depending on the phone’s graphics driver"
                 }
                 CatalogModel(id, if (text) ModelTask.CHAT else ModelTask.IMAGE, plan.title,
