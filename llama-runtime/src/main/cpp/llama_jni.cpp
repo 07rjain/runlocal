@@ -12,11 +12,13 @@ namespace {
 using Clock = std::chrono::steady_clock;
 constexpr int context_size = 2048;
 constexpr int output_limit = 512;
+constexpr int loyal_output_limit = 1024;
 
 struct Session {
     std::unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
     std::unique_ptr<llama_context, decltype(&llama_free)> context{nullptr, llama_free};
     std::vector<llama_token> cached_tokens;
+    bool loyal_mode = false;
 };
 
 void fail(JNIEnv* env, const char* message) {
@@ -30,7 +32,29 @@ std::string bytes(JNIEnv* env, jbyteArray value) {
     return result;
 }
 
-std::string render(const llama_model* model, const std::vector<std::string>& contents) {
+std::string render_loyal(const std::vector<std::string>& contents) {
+    std::string out;
+    out.reserve(512);
+    out += "<|im_start|>system\n";
+    out += "Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.";
+    out += "<|im_end|>\n";
+    for (size_t i = 0; i < contents.size(); ++i) {
+        if (i % 2 == 0) {
+            out += "<|im_start|>user\n";
+            out += contents[i];
+            out += "<|im_end|>\n";
+        } else {
+            out += "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+            out += contents[i];
+            out += "<|im_end|>\n";
+        }
+    }
+    out += "<|im_start|>assistant\n<think>\n";
+    return out;
+}
+
+std::string render(const llama_model* model, const std::vector<std::string>& contents, bool loyal_mode) {
+    if (loyal_mode) return render_loyal(contents);
     std::vector<llama_chat_message> messages;
     messages.reserve(contents.size());
     for (size_t i = 0; i < contents.size(); ++i)
@@ -82,17 +106,27 @@ bool has_gpu_device() {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jboolean useGpu, jint threads) {
+Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jboolean useGpu, jint threads, jboolean loyalMode) {
     try {
         const auto filename = bytes(env, path);
         static const bool initialized = [] { llama_backend_init(); return true; }();
         (void) initialized;
+        const bool loyal = loyalMode == JNI_TRUE;
+        if (loyal && useGpu) {
+            throw std::runtime_error("Loyal 6GB ternary (TQ1_0) runs on CPU only. Choose CPU only and retry.");
+        }
         if (useGpu && !has_gpu_device()) {
             throw std::runtime_error("OpenCL GPU processing is unavailable on this phone for llama.cpp. Choose CPU only and retry.");
         }
         auto session = std::make_unique<Session>();
+        session->loyal_mode = loyal;
         auto model_params = llama_model_default_params();
-        model_params.n_gpu_layers = useGpu ? 999 : 0;
+        model_params.n_gpu_layers = useGpu ? -1 : 0;
+        if (loyal) {
+            // Stream 6.16 GB of ternary weights directly via zero-copy mmap without repacking into anonymous RAM.
+            model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+            model_params.use_extra_bufts = false;
+        }
         session->model.reset(llama_model_load_from_file(filename.c_str(), model_params));
         if (!session->model) {
             throw std::runtime_error(useGpu
@@ -101,11 +135,12 @@ Java_app_pocket_local_LlamaNative_open(JNIEnv* env, jobject, jbyteArray path, jb
         }
         auto context_params = llama_context_default_params();
         context_params.n_ctx = context_size;
-        context_params.n_batch = 512;
+        context_params.n_batch = loyal ? 128 : 512;
+        context_params.n_ubatch = loyal ? 128 : 512;
         const int clamped = std::clamp(static_cast<int>(threads), 1, 8);
         context_params.n_threads = clamped;
         context_params.n_threads_batch = clamped;
-        context_params.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        context_params.flash_attn_type = loyal ? LLAMA_FLASH_ATTN_TYPE_ENABLED : LLAMA_FLASH_ATTN_TYPE_AUTO;
         context_params.no_perf = false;
         session->context.reset(llama_init_from_model(session->model.get(), context_params));
         if (!session->context) {
@@ -135,7 +170,7 @@ Java_app_pocket_local_LlamaNative_generate(JNIEnv* env, jobject, jlong handle, j
             messages.push_back(bytes(env, value));
             env->DeleteLocalRef(value);
         }
-        const auto prompt = render(session.model.get(), messages);
+        const auto prompt = render(session.model.get(), messages, session.loyal_mode);
         std::vector<llama_token> tokens(context_size);
         const int count = llama_tokenize(vocab, prompt.data(), prompt.size(), tokens.data(), tokens.size(), true, true);
         if (count <= 0 || count >= context_size - 1) throw std::runtime_error("The prompt exceeds the GGUF chat context length.");
@@ -174,19 +209,33 @@ Java_app_pocket_local_LlamaNative_generate(JNIEnv* env, jobject, jlong handle, j
         }
         session.cached_tokens.insert(session.cached_tokens.end(), tokens.begin() + static_cast<ptrdiff_t>(n_past), tokens.end());
 
-        std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(), llama_sampler_free);
-        if (!sampler) throw std::runtime_error("Could not initialize the GGUF sampler.");
+        std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(nullptr, llama_sampler_free);
+        if (session.loyal_mode) {
+            auto sparams = llama_sampler_chain_default_params();
+            auto* chain = llama_sampler_chain_init(sparams);
+            if (!chain) throw std::runtime_error("Could not initialize the Loyal GGUF sampler.");
+            llama_sampler_chain_add(chain, llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(chain, llama_sampler_init_top_p(0.95f, 1));
+            llama_sampler_chain_add(chain, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 256, 1.0f, 0.0f, 1.5f));
+            llama_sampler_chain_add(chain, llama_sampler_init_temp(1.0f));
+            llama_sampler_chain_add(chain, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+            sampler.reset(chain);
+        } else {
+            sampler.reset(llama_sampler_init_greedy());
+            if (!sampler) throw std::runtime_error("Could not initialize the GGUF sampler.");
+        }
 
         double first_token_ms = -1;
         int generated = 0;
         std::string pending_utf8;
-        const int limit = std::min(output_limit, context_size - count - 1);
+        const int max_output = session.loyal_mode ? loyal_output_limit : output_limit;
+        const int limit = std::min(max_output, context_size - count - 1);
         for (int i = 0; i < limit; ++i) {
             auto token = llama_sampler_sample(sampler.get(), ctx, -1);
             if (llama_vocab_is_eog(vocab, token)) break;
             if (generated++ == 0) first_token_ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
             char piece[1024];
-            const int length = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+            const int length = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, session.loyal_mode);
             if (length < 0) throw std::runtime_error("An unusually large token exceeded the output buffer.");
             if (length > 0) {
                 pending_utf8.append(piece, length);

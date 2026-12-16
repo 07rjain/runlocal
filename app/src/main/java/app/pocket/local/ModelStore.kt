@@ -28,7 +28,10 @@ class ModelStore(private val context: Context) {
             val id = file.nameWithoutExtension
             val meta = runCatching { JSONObject(File(directory, "$id.meta").readText()) }.getOrNull()
             val name = meta?.optString("name")?.takeIf { it.isNotBlank() } ?: prefs.getString("name_$id", file.name) ?: file.name
-            val adapter = meta?.optString("textAdapter")?.takeIf { it == QwenThinking.adapter && file.extension == "litertlm" }
+            val adapter = meta?.optString("textAdapter")?.takeIf {
+                (it == QwenThinking.adapter && file.extension == "litertlm") ||
+                    (it == LoyalGguf.adapter && file.extension == "gguf")
+            }
             LocalModel(id, name, file, adapter)
         }
         .sortedBy { it.name.lowercase() }
@@ -52,7 +55,10 @@ class ModelStore(private val context: Context) {
 
     private fun configuredModel(model: LocalModel, plan: ModelSetupPlan?): LocalModel {
         val adapter = plan?.textAdapter ?: return model
-        require(adapter == QwenThinking.adapter && plan.files.single().key == model.id && model.file.extension == "litertlm")
+        require(plan.files.single().key == model.id && (
+            (adapter == QwenThinking.adapter && model.file.extension == "litertlm") ||
+                (adapter == LoyalGguf.adapter && model.file.extension == "gguf")
+        ))
         return model.copy(name = plan.title, textAdapter = adapter)
     }
 

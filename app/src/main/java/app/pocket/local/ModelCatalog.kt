@@ -96,7 +96,7 @@ internal object ModelCatalog {
                 CatalogModel(id, recipe.task, title, entry.string("summary", 240), processor, spec.licenseSummary,
                     spec.modelUrl, spec.downloadBytes, spec.memoryBytes, reserve,
                     entry.flag("experimental"), CatalogSource.Speech(spec))
-            } else if (runtime == "builtin" && adapter !in listOf("llama-gguf-v1", "sdxl-v1", QwenThinking.adapter)) {
+            } else if (runtime == "builtin" && adapter !in listOf("llama-gguf-v1", LoyalGguf.adapter, "sdxl-v1", QwenThinking.adapter)) {
                 // A newer app can add a built-in adapter without taking old clients' catalog offline.
                 val model = builtins[id]?.takeIf { adapter == null }
                 if (model == null) {
@@ -108,13 +108,14 @@ internal object ModelCatalog {
             } else {
                 require(id !in builtins) { "The catalog ID $id belongs to a built-in model." }
                 require(adapter == null || runtime == "builtin")
-                require(runtime != QwenThinking.adapter) { "Use the built-in Qwen thinking adapter." }
+                require(runtime != QwenThinking.adapter && runtime != LoyalGguf.adapter) { "Use the built-in thinking adapter." }
                 val plan = downloadPlan(entry, adapter ?: runtime)
                 val file = plan.files.single()
                 require(files.add(file.key)) { "The catalog already lists the file for $id." }
                 val text = file.role == ModelRole.TEXT
-                val processor = when (plan.family) {
-                    "gguf", "sd15", "sdxl" -> "CPU or GPU (OpenCL)"
+                val processor = when {
+                    plan.textAdapter == LoyalGguf.adapter -> "CPU (ARM64 · flash-streamed)"
+                    plan.family in listOf("gguf", "sd15", "sdxl") -> "CPU or GPU (OpenCL)"
                     else -> "CPU or GPU, depending on the phone’s graphics driver"
                 }
                 CatalogModel(id, if (text) ModelTask.CHAT else ModelTask.IMAGE, plan.title,
@@ -131,7 +132,7 @@ internal object ModelCatalog {
         val family = when (runtime) {
             "litert-lm", QwenThinking.adapter -> "text"
             "sd15" -> "sd15"
-            "llama-gguf-v1" -> "gguf"
+            "llama-gguf-v1", LoyalGguf.adapter -> "gguf"
             "sdxl-v1" -> "sdxl"
             else -> error("Unsupported model runtime: $runtime.")
         }
@@ -141,7 +142,7 @@ internal object ModelCatalog {
             entry.integer("bytes"), entry.string("sha256", 64), "sha256",
             if (family in listOf("text", "gguf")) ModelRole.TEXT else ModelRole.CHECKPOINT)
         return ModelSetupPlan(repo, entry.string("title", 80), family, "", listOf(file),
-            textAdapter = runtime.takeIf { it == QwenThinking.adapter }).also { validatePlan(it) }
+            textAdapter = runtime.takeIf { it == QwenThinking.adapter || it == LoyalGguf.adapter }).also { validatePlan(it) }
     }
 
     /** Validate the exact plan selected in Models again inside the download process. */

@@ -32,7 +32,11 @@ internal class LiteRtTextSessionFactory(private val cachePath: String, private v
         // Check only when opening an engine. Re-checking a reused session would count
         // its already-loaded weights against free RAM and incorrectly block turn two.
         availableMemory?.invoke()?.let { available ->
-            require(model.size <= available * .65) { "Not enough memory to load this model: ${available / (1024 * 1024)} MB free, ${model.size / (1024 * 1024)} MB of weights. Close other apps or choose a smaller model." }
+            if (model.textAdapter == LoyalGguf.adapter && backend == ProcessingBackend.CPU) {
+                require(available >= LoyalGguf.openMinAvailableRam) { "Not enough free memory to open this flash-streamed model: ${available / (1024 * 1024)} MB free, need at least ${LoyalGguf.openMinAvailableRam / (1024 * 1024)} MB. Close other apps and retry." }
+            } else {
+                require(model.size <= available * .65) { "Not enough memory to load this model: ${available / (1024 * 1024)} MB free, ${model.size / (1024 * 1024)} MB of weights. Close other apps or choose a smaller model." }
+            }
         }
         if (model.file.extension.equals("gguf", ignoreCase = true)) {
             return LlamaTextSession(model, backend, history)

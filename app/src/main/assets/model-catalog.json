@@ -85,6 +85,20 @@
       "sha256": "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"
     },
     {
+      "id": "loyal-6gb",
+      "runtime": "builtin",
+      "adapter": "llama-gguf-loyal-v1",
+      "title": "Loyal 6GB (27B Ternary)",
+      "summary": "27B ternary reasoning model streamed from storage on CPU. Needs ~6.5 GB free storage; slow on 6–8 GB RAM phones, faster on 12+ GB.",
+      "license": "Apache 2.0",
+      "experimental": true,
+      "repo": "LoyalAI/loyal-6gb",
+      "revision": "0508997ee518ecf7372cddf59200c83a694ab27f",
+      "file": "loyal-6gb.gguf",
+      "bytes": 6163839520,
+      "sha256": "fd6c4ab8bad7bd626b70c14fe139818b2501c54ced96130672afc01aed8ec079"
+    },
+    {
       "id": "sdxl-base-q4",
       "runtime": "builtin",
       "adapter": "sdxl-v1",

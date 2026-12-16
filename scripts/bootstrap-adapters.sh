@@ -35,18 +35,24 @@ if [[ ! -f "$opencl_path/.runlocal-revision" ]] || [[ "$(cat "$opencl_path/.runl
     mv "$scratch/opencl-headers" "$opencl_path"
 fi
 
-llama_commit=0cac1220e35a25fcfbe58e115ee2282a2de76142
+llama_commit=1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c
+llama_revision="${llama_commit}-loyal-v1"
 llama_path="$root/third_party/llama.cpp"
-if [[ ! -f "$llama_path/.runlocal-revision" ]] || [[ "$(cat "$llama_path/.runlocal-revision")" != "$llama_commit" ]]; then
+if [[ ! -f "$llama_path/.runlocal-revision" ]] || [[ "$(cat "$llama_path/.runlocal-revision")" != "$llama_revision" ]]; then
     if [[ -e "$llama_path" ]]; then
         echo "Move the existing llama.cpp directory aside before changing its revision." >&2
         exit 1
     fi
     download "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$llama_commit" \
-        cc79fd9bbe83c9d2fe407ac41eacca3d189083ececdc9f5f075f77c8e6e6e0f2 "$scratch/llama.tar.gz"
+        b529c6955021d857770c66827abf3139377442f1ac0245ba75031cfd772691e1 "$scratch/llama.tar.gz"
     mkdir "$scratch/llama"
     tar xzf "$scratch/llama.tar.gz" --strip-components=1 -C "$scratch/llama"
-    printf '%s\n' "$llama_commit" > "$scratch/llama/.runlocal-revision"
+    (
+        cd "$scratch/llama"
+        git apply "$root/patches/llama-cpp-explicit-post.patch"
+        git apply "$root/patches/llama-cpp-android-mmap.patch"
+    )
+    printf '%s\n' "$llama_revision" > "$scratch/llama/.runlocal-revision"
     mv "$scratch/llama" "$llama_path"
 fi
 

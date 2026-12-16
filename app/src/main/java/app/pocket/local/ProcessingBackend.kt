@@ -20,7 +20,9 @@ data class ProcessorSupport(
     val cpuOnlyReason: String = ""
 )
 
-fun processorSupportFor(modelKey: String, isGguf: Boolean = false, speechBackend: String? = null): ProcessorSupport = when {
+fun processorSupportFor(modelKey: String, isGguf: Boolean = false, speechBackend: String? = null, textAdapter: String? = null): ProcessorSupport = when {
+    modelKey.startsWith("text:") && textAdapter == LoyalGguf.adapter ->
+        ProcessorSupport(false, "", "Loyal 6GB ternary (TQ1_0) runs on multi-threaded ARM64 CPU kernels with zero-copy mmap streaming.")
     modelKey.startsWith("text:") && isGguf -> ProcessorSupport(true, "OpenCL GPU (llama.cpp)")
     modelKey.startsWith("text:") -> ProcessorSupport(true, "LiteRT-LM GPU delegate")
     modelKey.startsWith("image:") -> ProcessorSupport(true, "OpenCL GPU (stable-diffusion.cpp)")
