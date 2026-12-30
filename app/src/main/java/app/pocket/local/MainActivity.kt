@@ -418,7 +418,7 @@ class MainActivity : Activity() {
     private fun libraryEntries(): List<LibraryEntry> = buildList {
         store.models().forEach { model ->
             val runtime = if (model.file.extension == "gguf") "llama.cpp" else "LiteRT-LM"
-            val capability = if (model.textAdapter == QwenThinking.adapter) " · Reasoning" else ""
+            val capability = if (model.textAdapter in listOf(QwenThinking.adapter, LoyalGguf.adapter)) " · Reasoning" else ""
             add(LibraryEntry("text:${model.id}", model.name, LibraryKind.TEXT, "${size(model.size)} · $runtime$capability", model.size))
         }
         speechModels.recipes().filter { it.voices.isNotEmpty() && speechModels.installed(it) }.forEach { spec ->
@@ -820,7 +820,8 @@ class MainActivity : Activity() {
     }
 
     private fun processorSupport(modelKey: String = chat.model): ProcessorSupport {
-        val isGguf = modelKey.startsWith("text:") && store.models().any { "text:${it.id}" == modelKey && it.file.extension.equals("gguf", ignoreCase = true) }
+        val textModel = if (modelKey.startsWith("text:")) store.models().firstOrNull { "text:${it.id}" == modelKey } else null
+        val isGguf = textModel?.file?.extension.equals("gguf", ignoreCase = true)
         val speechBackend = when {
             modelKey.startsWith("speech:") -> {
                 val id = modelKey.removePrefix("speech:").substringBefore(':')
@@ -832,7 +833,7 @@ class MainActivity : Activity() {
             }
             else -> null
         }
-        return processorSupportFor(modelKey, isGguf, speechBackend)
+        return processorSupportFor(modelKey, isGguf, speechBackend, textModel?.textAdapter)
     }
 
     private fun selectedProcessor(modelKey: String = chat.model): ProcessingBackend =

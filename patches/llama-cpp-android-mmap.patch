@@ -1,0 +1,16 @@
+diff --git a/src/llama-mmap.cpp b/src/llama-mmap.cpp
+--- a/src/llama-mmap.cpp
++++ b/src/llama-mmap.cpp
+@@ -709,6 +709,11 @@ struct llama_mmap::impl {
+         size = file->size();
+         int fd = file->file_id();
+         int flags = MAP_SHARED;
+         if (numa) { prefetch = 0; }
++#ifdef __ANDROID__
++        // Avoid upfront MAP_POPULATE / MADV_WILLNEED on multi-GB GGUF files so
++        // Android streams clean file-backed weight pages from flash instead of triggering LMK.
++        if (file->size() > 1024ULL * 1024 * 1024) { prefetch = 0; }
++#endif
+ #ifdef __linux__
+         if (posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL)) {
+             LLAMA_LOG_WARN("warning: posix_fadvise(.., POSIX_FADV_SEQUENTIAL) failed: %s\n",

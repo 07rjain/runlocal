@@ -9,7 +9,7 @@ class SpeechAndProcessorTest {
     @Test fun perModelProcessorSupportMatchesEachRuntimeCapability() {
         assertTrue(processorSupportFor("text:qwen3", isGguf = false).supportsGpu)
         assertTrue(processorSupportFor("text:qwen25-gguf", isGguf = true).supportsGpu)
-        assertTrue(processorSupportFor("text:qwen25-gguf", isGguf = true).gpuEngine.contains("OpenCL"))
+        assertTrue(processorSupportFor("text:qwen25-gguf", isGguf = true).gpuEngine.contains("Vulkan"))
         assertTrue(processorSupportFor("image:sd15").supportsGpu)
         assertTrue(processorSupportFor("image:sdxl").supportsGpu)
         assertTrue(processorSupportFor("image:moss").supportsGpu)

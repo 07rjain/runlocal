@@ -114,7 +114,7 @@ internal object VaultFormat {
         }
         require(size > 0L) { "Invalid backup model size." }
         require(sha.isEmpty() || sha256Pattern.matches(sha)) { "Invalid backup sha256." }
-        require(adapter == null || adapter == QwenThinking.adapter) { "Unsupported backup text adapter." }
+        require(adapter == null || adapter == QwenThinking.adapter || adapter == LoyalGguf.adapter) { "Unsupported backup text adapter." }
         return VaultTextManifest(id, name, fileName, size, sha, adapter)
     }
 

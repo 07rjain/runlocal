@@ -35,18 +35,54 @@ if [[ ! -f "$opencl_path/.runlocal-revision" ]] || [[ "$(cat "$opencl_path/.runl
     mv "$scratch/opencl-headers" "$opencl_path"
 fi
 
-llama_commit=0cac1220e35a25fcfbe58e115ee2282a2de76142
+vulkan_version=1.4.304
+vulkan_path="$root/third_party/vulkan-headers"
+if [[ ! -f "$vulkan_path/.runlocal-revision" ]] || [[ "$(cat "$vulkan_path/.runlocal-revision")" != "$vulkan_version" ]]; then
+    if [[ -e "$vulkan_path" ]]; then
+        echo "Move the existing vulkan-headers directory aside before changing its revision." >&2
+        exit 1
+    fi
+    download "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/refs/tags/v$vulkan_version" \
+        5e1a06b3f27e7581b55d1dea176fd97ee0a2f299406db2f437c1d2f297ceba5b "$scratch/vulkan-headers.tar.gz"
+    mkdir "$scratch/vulkan-headers"
+    tar xzf "$scratch/vulkan-headers.tar.gz" --strip-components=1 -C "$scratch/vulkan-headers"
+    printf '%s\n' "$vulkan_version" > "$scratch/vulkan-headers/.runlocal-revision"
+    mv "$scratch/vulkan-headers" "$vulkan_path"
+fi
+
+spirv_version=vulkan-sdk-1.4.304.0
+spirv_path="$root/third_party/spirv-headers"
+if [[ ! -f "$spirv_path/.runlocal-revision" ]] || [[ "$(cat "$spirv_path/.runlocal-revision")" != "$spirv_version" ]]; then
+    if [[ -e "$spirv_path" ]]; then
+        echo "Move the existing spirv-headers directory aside before changing its revision." >&2
+        exit 1
+    fi
+    download "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/refs/tags/$spirv_version" \
+        162b864ebaf339d66953fc2c4ad974bc4f453e0f04155cd3755a85e33f408eee "$scratch/spirv-headers.tar.gz"
+    mkdir "$scratch/spirv-headers"
+    tar xzf "$scratch/spirv-headers.tar.gz" --strip-components=1 -C "$scratch/spirv-headers"
+    printf '%s\n' "$spirv_version" > "$scratch/spirv-headers/.runlocal-revision"
+    mv "$scratch/spirv-headers" "$spirv_path"
+fi
+
+llama_commit=1f1e6cb26a478c772d8d1c1d456f62ecd1a3be6c
+llama_revision="${llama_commit}-loyal-v1"
 llama_path="$root/third_party/llama.cpp"
-if [[ ! -f "$llama_path/.runlocal-revision" ]] || [[ "$(cat "$llama_path/.runlocal-revision")" != "$llama_commit" ]]; then
+if [[ ! -f "$llama_path/.runlocal-revision" ]] || [[ "$(cat "$llama_path/.runlocal-revision")" != "$llama_revision" ]]; then
     if [[ -e "$llama_path" ]]; then
         echo "Move the existing llama.cpp directory aside before changing its revision." >&2
         exit 1
     fi
     download "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/$llama_commit" \
-        cc79fd9bbe83c9d2fe407ac41eacca3d189083ececdc9f5f075f77c8e6e6e0f2 "$scratch/llama.tar.gz"
+        b529c6955021d857770c66827abf3139377442f1ac0245ba75031cfd772691e1 "$scratch/llama.tar.gz"
     mkdir "$scratch/llama"
     tar xzf "$scratch/llama.tar.gz" --strip-components=1 -C "$scratch/llama"
-    printf '%s\n' "$llama_commit" > "$scratch/llama/.runlocal-revision"
+    (
+        cd "$scratch/llama"
+        git apply "$root/patches/llama-cpp-explicit-post.patch"
+        git apply "$root/patches/llama-cpp-android-mmap.patch"
+    )
+    printf '%s\n' "$llama_revision" > "$scratch/llama/.runlocal-revision"
     mv "$scratch/llama" "$llama_path"
 fi
 
