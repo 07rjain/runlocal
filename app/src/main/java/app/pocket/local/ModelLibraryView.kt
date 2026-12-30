@@ -29,9 +29,9 @@ class ModelLibraryView(
     addModel: () -> Unit,
     restoreModels: (() -> Unit)? = null
 ) : LinearLayout(activity) {
-    private val ink = 0xff222f27.toInt()
-    private val green = 0xff335942.toInt()
-    private val muted = 0xff6f7970.toInt()
+    private val ink = Palette.ink
+    private val green = Palette.accent
+    private val muted = Palette.muted
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun label(value: String, size: Float, color: Int = ink, bold: Boolean = false) = TextView(context).apply {
         text = value; textSize = size; setTextColor(color)
@@ -48,7 +48,7 @@ class ModelLibraryView(
         (listOf("All") + kinds.map { it.title }).forEach { title ->
             filters.addView(label(title, 13f, if (filter == title) Color.WHITE else green, true).apply {
                 gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(18), dp(10), dp(18), dp(10))
-                background = background(if (filter == title) green else 0xffe9eee0.toInt(), 24)
+                background = background(if (filter == title) green else Palette.pale, 24)
                 isClickable = true; isFocusable = true; isSelected = filter == title
                 contentDescription = "$title models"
                 setOnClickListener { filterChanged(title) }
@@ -72,7 +72,7 @@ class ModelLibraryView(
             })
             empty.addView(label("＋  Add model", 14f, green, true).apply {
                 gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(20), 0, dp(20), 0)
-                background = background(0xffe9eee0.toInt()); isClickable = true; isFocusable = true
+                background = background(Palette.pale); isClickable = true; isFocusable = true
                 setOnClickListener { addModel() }
             })
             if (entries.isEmpty() && restoreModels != null) {
@@ -91,7 +91,7 @@ class ModelLibraryView(
             }
             val heading = LinearLayout(activity).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             heading.addView(label(entry.kind.symbol, 22f, green, true).apply {
-                gravity = Gravity.CENTER; background = background(0xffedf1e8.toInt(), 14)
+                gravity = Gravity.CENTER; background = background(Palette.pale, 14)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LayoutParams(dp(44), dp(44)))
             val copy = LinearLayout(activity).apply { orientation = VERTICAL; setPadding(dp(12), 0, 0, 0) }

@@ -1,0 +1,13 @@
+<resources>
+    <style name="AppThemeNightly" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#F1F5FA</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_pocket</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#F1F5FA</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#2B5785</item>
+        <item name="android:windowBackground">#F1F5FA</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

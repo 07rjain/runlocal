@@ -33,11 +33,11 @@ import kotlin.math.roundToInt
  * One serial native worker owns session open, seed loading, frame stepping and close.
  */
 class WorldActivity : Activity() {
-    private val ink = 0xff222f27.toInt()
-    private val green = 0xff335942.toInt()
+    private val ink = Palette.ink
+    private val green = Palette.accent
     private val paper = 0xfff6f4ef.toInt()
     private val pale = 0xffe9eee0.toInt()
-    private val muted = 0xff6f7970.toInt()
+    private val muted = Palette.muted
     private val line = 0xffdde2d8.toInt()
     private val darkCanvas = 0xff111513.toInt()
 

@@ -39,12 +39,12 @@ private const val VAULT_RESTORE_TREE = 327
 private const val CHAT_PHOTO_GRANTS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
 class MainActivity : Activity() {
-    private val ink = Color.rgb(34, 47, 39)
-    private val green = Color.rgb(51, 89, 66)
-    private val muted = Color.rgb(111, 121, 112)
-    private val paper = Color.rgb(247, 248, 242)
-    private val line = Color.rgb(225, 229, 218)
-    private val pale = Color.rgb(233, 238, 224)
+    private val ink = Palette.ink
+    private val green = Palette.accent
+    private val muted = Palette.muted
+    private val paper = Palette.paper
+    private val line = Palette.line
+    private val pale = Palette.pale
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var store: ModelStore
     private lateinit var engine: TextRuntime
@@ -164,7 +164,7 @@ class MainActivity : Activity() {
     private val catalogRepository by lazy {
         val cacheName = "catalog-${BuildConfig.RELEASE_REPOSITORY.replace('/', '%')}.json"
         CatalogRepository(File(filesDir, cacheName), { assets.open(CatalogRepository.ASSET) }) {
-            CatalogRepository.fetch(BuildConfig.RELEASE_REPOSITORY)
+            CatalogRepository.fetch(BuildConfig.RELEASE_REPOSITORY, BuildConfig.RELEASE_BRANCH)
         }
     }
     private var catalogModels: List<CatalogModel>? = null
@@ -279,7 +279,7 @@ class MainActivity : Activity() {
         parent.addView(view, LinearLayout.LayoutParams(-1, if (height < 0) height else dp(height)).apply { topMargin = dp(top) })
     }
     private fun clickable(view: View, color: Int = Color.WHITE, radius: Int = 20, action: () -> Unit) {
-        view.background = RippleDrawable(ColorStateList.valueOf(0x18345942), shape(color, radius), null)
+        view.background = RippleDrawable(ColorStateList.valueOf(Palette.ripple), shape(color, radius), null)
         view.isClickable = true; view.isFocusable = true
         view.setOnClickListener { action() }
     }
@@ -624,6 +624,7 @@ class MainActivity : Activity() {
         val panel = column().apply { setPadding(dp(20), dp(12), dp(20), dp(8)) }
         add(panel, text("${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n${size(info.totalMem)} RAM · ${size(StatFs(filesDir.path).availableBytes)} free storage", 13f, muted))
         add(panel, text("Models download from Hugging Face. Conversations, photos, audio, and inference stay on this phone.", 14f), top = 12)
+        if (Palette.nightly) add(panel, text("Nightly channel: experimental builds update independently of the Stable app.", 12f, muted), top = 8)
         add(panel, text("AI outputs are generated locally by third-party open-weight models and may be inaccurate. Verify important information.", 12f, muted), top = 8)
         add(panel, text("Text: LiteRT-LM and llama.cpp (CPU/OpenCL GPU). Images: SD 1.x, SDXL, and experimental MOSS (CPU/OpenCL GPU). Speech & Transcription: Underdog Woof, Kitten TTS 2 Pico, BlueV3, Kokoro, Piper, Whisper, and Zipformer (CPU/NNAPI). OCR: PaddleOCR-VL (LiteRT-LM CPU/GPU), Cactus Mirage, and Tesseract. World: TinyRealm-45M (ONNX Runtime CPU/NNAPI).", 12f, muted), top = 10)
         var aboutDialog: AlertDialog? = null
@@ -631,7 +632,7 @@ class MainActivity : Activity() {
         add(panel, button("Open-source licenses", false) { aboutDialog?.dismiss(); showLicensesDialog() }, top = 8)
         add(panel, button("Report an issue  ↗", false) { aboutDialog?.dismiss(); openUrl("https://github.com/07rjain/runlocal/issues") }, top = 8)
         aboutDialog = AlertDialog.Builder(this)
-            .setTitle("RunLocal ${BuildConfig.VERSION_NAME}")
+            .setTitle("${Palette.appName} ${BuildConfig.VERSION_NAME}")
             .setView(ScrollView(this).apply { addView(panel) })
             .setPositiveButton("OK", null)
             .show()
@@ -889,6 +890,9 @@ class MainActivity : Activity() {
         clickable(model, Color.TRANSPARENT, 12) { showModelPicker() }
         model.contentDescription = "${chat.modelLabel.ifBlank { "Choose a model" }}. $subtitle. Change model"
         top.addView(model, LinearLayout.LayoutParams(0, -2, 1f))
+        if (Palette.nightly) top.addView(text("NIGHTLY", 9f, Color.WHITE, true).apply {
+            letterSpacing = .12f; setPadding(dp(8), dp(4), dp(8), dp(4)); background = shape(Palette.accent, 9)
+        }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.CENTER_VERTICAL; leftMargin = dp(4) })
         top.addView(iconButton("plus", "New conversation") { newChat() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(top, 0)
         if (history.isEmpty()) {
@@ -924,7 +928,7 @@ class MainActivity : Activity() {
                 recognition == RecognitionMode.OCR -> "Extracted text"
                 recognition == RecognitionMode.TRANSCRIPTION -> "Transcript"
                 isSpeech -> "Voice · ${voiceSelection?.second?.name ?: "Speech"}"
-                else -> "RunLocal"
+                else -> Palette.appName
             }))
             val running = pendingGeneration?.takeIf { it.chatId == chat.id && it.replyId == message.id }
             if (running != null || !message.reasoning.isNullOrBlank()) {

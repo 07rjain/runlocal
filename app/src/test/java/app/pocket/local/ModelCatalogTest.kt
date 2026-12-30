@@ -157,10 +157,13 @@ class ModelCatalogTest {
         assertThrows(RuntimeException::class.java) { ModelCatalog.parse(root.toString()) }
     }
 
-    @Test fun catalogRequestsAreScopedToTheConfiguredGitHubFile() {
+    @Test fun catalogRequestsAreScopedToTheConfiguredGitHubFileAndChannelBranch() {
         assertEquals("https://raw.githubusercontent.com/07rjain/runlocal/main/app/src/main/assets/model-catalog.json",
-            CatalogRepository.endpoint("07rjain/runlocal").toString())
-        assertThrows(IllegalArgumentException::class.java) { CatalogRepository.endpoint("07rjain/runlocal/other") }
+            CatalogRepository.endpoint("07rjain/runlocal", "main").toString())
+        assertEquals("https://raw.githubusercontent.com/07rjain/runlocal/nightly/app/src/main/assets/model-catalog.json",
+            CatalogRepository.endpoint("07rjain/runlocal", "nightly").toString())
+        assertThrows(IllegalArgumentException::class.java) { CatalogRepository.endpoint("07rjain/runlocal/other", "main") }
+        assertThrows(IllegalArgumentException::class.java) { CatalogRepository.endpoint("07rjain/runlocal", "beta") }
     }
 
     @Test fun aFutureBuiltinDoesNotHideEntriesSupportedByThisBuild() {

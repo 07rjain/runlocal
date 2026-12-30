@@ -4,6 +4,18 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+### Added
+
+- Stable/Nightly release channels. RunLocal Nightly is a separate side-by-side app (`app.pocket.local.nightly`, built with `-Prunlocal.channel=nightly`) with dated versions (`YYYY.MM.DD` names, `YYMMDDNN` codes), a frost palette, a NIGHTLY badge in the chat header, a snowfall backdrop in its update settings, and its own launcher icon. Stable keeps `app.pocket.local` and Google Play.
+- Channel-isolated updates and catalogs: each app checks only its own release feed (stable: full releases via `releases/latest`; nightly: `nightly-*` prereleases) and refreshes the model catalog from its own branch (`main` vs `nightly`). Stable's App updates settings links out to RunLocal Nightly instead of switching in place.
+- Nightly release pipeline: `.github/workflows/nightly.yml` builds, verifies, and publishes a signed ARM64 nightly prerelease (`runlocal-nightly-<version>-arm64.apk`) on `nightly-*` tags; `scripts/package_apk.py` and `scripts/release_notes.py` accept `--channel stable|nightly`.
+
+### Changed
+
+- Stable builds no longer offer release candidates in-app; the Nightly app replaces the candidate opt-in. Cached update metadata now records its channel so a candidate from one channel can never leak into the other.
+
 ## [1.1.1] - 2026-12-10
 
 ### Changed

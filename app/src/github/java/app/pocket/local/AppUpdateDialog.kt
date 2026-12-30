@@ -57,8 +57,8 @@ internal class AppUpdateDialog(private val activity: Activity, private val befor
     fun show(update: AppUpdate): Boolean {
         if (!resumed || active || offer?.isShowing == true) return false
         val apk = update.apk
-        val candidate = if (update.prerelease) "Experimental release candidate.\n\n" else ""
-        val builder = AlertDialog.Builder(activity).setTitle("RunLocal ${update.versionName} is available")
+        val candidate = if (update.nightly) "Nightly experimental build.\n\n" else ""
+        val builder = AlertDialog.Builder(activity).setTitle("${Palette.appName} ${update.versionName} is available")
         if (apk == null) {
             builder.setMessage("Check for updates again to retrieve the APK’s verification information.")
         } else {
@@ -75,7 +75,7 @@ internal class AppUpdateDialog(private val activity: Activity, private val befor
         awaitingPermission?.let { update ->
             awaitingPermission = null
             if (activity.packageManager.canRequestPackageInstalls()) start(update)
-            else showError("Allow installs from RunLocal in Android settings to continue.")
+            else showError("Allow installs from ${Palette.appName} in Android settings to continue.")
         }
         attempt?.let(::advance)
         deferredError?.let { message ->
@@ -103,8 +103,8 @@ internal class AppUpdateDialog(private val activity: Activity, private val befor
     private fun start(update: AppUpdate) {
         if (active || !eligible(update)) return
         if (!activity.packageManager.canRequestPackageInstalls()) {
-            AlertDialog.Builder(activity).setTitle("Allow RunLocal to install updates")
-                .setMessage("In Android settings, turn on Allow from this source for RunLocal. The download starts when you return.")
+            AlertDialog.Builder(activity).setTitle("Allow ${Palette.appName} to install updates")
+                .setMessage("In Android settings, turn on Allow from this source for ${Palette.appName}. The download starts when you return.")
                 .setPositiveButton("Open settings") { _, _ ->
                     awaitingPermission = update
                     runCatching {
@@ -165,7 +165,7 @@ internal class AppUpdateDialog(private val activity: Activity, private val befor
     }
 
     private fun eligible(update: AppUpdate) =
-        update.versionCode > BuildConfig.VERSION_CODE && (!update.prerelease || UpdateNotifications(activity).includePrereleases)
+        update.versionCode > BuildConfig.VERSION_CODE && update.channel == BuildConfig.RELEASE_CHANNEL
 
     private fun advance(installing: Attempt) {
         if (!resumed) return

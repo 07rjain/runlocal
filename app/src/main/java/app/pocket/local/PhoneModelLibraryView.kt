@@ -18,24 +18,24 @@ class PhoneModelLibraryView(
     private val importFound: (FoundPhoneModel) -> Unit,
     private val forget: (PhoneModelSource) -> Unit
 ) : LinearLayout(activity) {
-    private val green = 0xff335942.toInt()
-    private val muted = 0xff6f7970.toInt()
+    private val green = Palette.accent
+    private val muted = Palette.muted
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
-    private fun label(value: String, size: Float = 13f, color: Int = 0xff222f27.toInt(), bold: Boolean = false) = TextView(activity).apply {
+    private fun label(value: String, size: Float = 13f, color: Int = Palette.ink, bold: Boolean = false) = TextView(activity).apply {
         text = value; textSize = size; setTextColor(color); setLineSpacing(dp(3).toFloat(), 1f)
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private fun put(parent: LinearLayout, view: android.view.View, top: Int = 10) { parent.addView(view, LayoutParams(-1, -2).apply { topMargin = dp(top) }) }
     private fun button(value: String, callback: () -> Unit) = label(value, 13f, green, true).apply {
         gravity = Gravity.CENTER; minHeight = dp(48); setPadding(dp(10), dp(12), dp(10), dp(12))
-        background = GradientDrawable().apply { setColor(0xffe9eee0.toInt()); cornerRadius = dp(14).toFloat() }
+        background = GradientDrawable().apply { setColor(Palette.pale); cornerRadius = dp(14).toFloat() }
         isClickable = true; isFocusable = true; isEnabled = !busy; alpha = if (busy) .55f else 1f
         setOnClickListener { callback() }
     }
     private fun card(title: String, description: String, parent: LinearLayout = this): LinearLayout {
         val box = LinearLayout(activity).apply {
             orientation = VERTICAL; setPadding(dp(18), dp(16), dp(18), dp(16))
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0xffe1e5da.toInt()) }
+            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(20).toFloat(); setStroke(dp(1), Palette.line) }
         }
         put(box, label(title, 16f, bold = true), 0); put(box, label(description, 12f, muted), 5); put(parent, box, 14)
         return box

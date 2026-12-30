@@ -24,14 +24,14 @@ class ModelSetupView(
     private val setupAction: (String, String?) -> Unit
 ) : LinearLayout(activity) {
     private val prefs = activity.getSharedPreferences("image-ui", 0)
-    private val green = 0xff335942.toInt()
-    private val ink = 0xff222f27.toInt()
-    private val muted = 0xff6f7970.toInt()
+    private val green = Palette.accent
+    private val ink = Palette.ink
+    private val muted = Palette.muted
     private lateinit var setupStatus: TextView
     private lateinit var setupProgress: ProgressBar
     private var shownState = ""
     private fun dp(x: Int) = (x * resources.displayMetrics.density).toInt()
-    private fun bg(color: Int, radius: Int = 15) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), 0xffe1e5da.toInt()) }
+    private fun bg(color: Int, radius: Int = 15) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Palette.line) }
     private fun label(value: String, size: Float = 13f, color: Int = ink, bold: Boolean = false) = TextView(activity).apply {
         text = value; textSize = size; setTextColor(color); setLineSpacing(dp(3).toFloat(), 1f)
         if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -39,12 +39,12 @@ class ModelSetupView(
     private fun add(view: View, top: Int = 12) { addView(view, LayoutParams(-1, -2).apply { topMargin = dp(top) }) }
     private fun action(value: String, primary: Boolean = false, callback: () -> Unit) = label(value, 13f, if (primary) Color.WHITE else green, true).apply {
         setPadding(dp(12), dp(14), dp(12), dp(14)); minHeight = dp(48); gravity = Gravity.CENTER
-        background = bg(if (primary) green else 0xffe9eee0.toInt()); isClickable = true; isFocusable = true
+        background = bg(if (primary) green else Palette.pale); isClickable = true; isFocusable = true
         setOnClickListener { callback() }
     }
     private fun field(key: String, hintValue: String, default: String = "", numeric: Boolean = false): EditText = EditText(activity).apply {
         hint = hintValue; setText(prefs.getString(key, default)); textSize = 14f; setTextColor(ink); setHintTextColor(muted)
-        setPadding(dp(12), dp(12), dp(12), dp(12)); background = bg(0xfff7f8f2.toInt()); minHeight = dp(48)
+        setPadding(dp(12), dp(12), dp(12), dp(12)); background = bg(Palette.paper); minHeight = dp(48)
         if (numeric) { isSingleLine = true; inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL }
         else { minLines = 2; maxLines = 5; gravity = Gravity.TOP; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
         contentDescription = hintValue

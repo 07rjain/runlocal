@@ -58,6 +58,13 @@ Never use `-Pandroid.injected.build.abi` for shared APKs: it can mark APKs testO
 
 For a version: increase versionCode, update versionName and CHANGELOG, build/check, and follow RELEASING.md. GitHub workflow builds signed minified release APKs and creates a draft, not an automatically published release. Review before publishing. Do not invent a repository, license, signature, test result or release. Do not commit a machine-specific debug key; distribution secrets belong in protected release settings. No stable v1 claims until device acceptance is recorded.
 
+## Release channels: Stable & Nightly
+
+- **Stable** is `main`, `app.pocket.local`, `X.Y.Z` names with counting codes, tagged `v*` → `.github/workflows/release.yml` → draft GitHub Release (review, then publish) → Play upload. Google Play distributes Stable only.
+- **Nightly** is the `nightly` branch built with `-Prunlocal.channel=nightly`: a separate side-by-side app `app.pocket.local.nightly` with dated versions (name `YYYY.MM.DD`, code `YYMMDDNN`), the frost palette, NIGHTLY badge, snowfall update-settings backdrop, its own launcher icon, and the experimental adapters (Loyal 6GB `llama-gguf-loyal-v1` + Vulkan GPU). Tag `nightly-YYYY.MM.DD[.N]` → `.github/workflows/nightly.yml` → published signed prerelease APK (`runlocal-nightly-<version>-arm64.apk` via `package_apk.py --channel nightly`). Nightly ships on GitHub only, never Play.
+- Update checks and model catalogs are strictly channel-scoped: stable reads `releases/latest` plus the `main` catalog branch; nightly reads `nightly-*` prereleases plus the `nightly` catalog branch. Stable's App updates settings links to the Nightly releases page instead of switching in place; both apps install side by side and keep separate chats and models.
+- The two apps have independent `versionCode` spaces (stable counts up from 25; nightly uses `YYMMDDNN` date codes), so either updates freely without blocking the other. Keep `runlocal.channel=stable` as the default everywhere unless a nightly build is intended.
+
 ## Play Store & release decisions
 
 - **Distribution flow:** Going forward, Google Play is the primary user channel via `code → GitHub → GitHub Release → Google Play → user download`. Tagging `v<versionName>` runs `.github/workflows/release.yml` to build & verify `runlocal-<version>-play.aab` (with `PLAY-AAB-SHA256SUMS`) and create a draft GitHub Release; publishing that release triggers `.github/workflows/play-release.yml` (protected `play-store` environment) to upload to Google Play.

@@ -38,13 +38,14 @@ internal class CatalogRepository(
         const val ASSET = "model-catalog.json"
         private const val MAX_BYTES = 128 * 1024
 
-        fun endpoint(repository: String): URL {
+        fun endpoint(repository: String, branch: String): URL {
             require(ReleaseFeed.validRepository(repository)) { "Catalog repository is not configured." }
-            return URL("https://raw.githubusercontent.com/$repository/main/app/src/main/assets/$ASSET")
+            require(branch == "main" || branch == "nightly") { "Catalog branch must be 'main' or 'nightly'." }
+            return URL("https://raw.githubusercontent.com/$repository/$branch/app/src/main/assets/$ASSET")
         }
 
-        fun fetch(repository: String): ByteArray {
-            val connection = endpoint(repository).openConnection() as HttpURLConnection
+        fun fetch(repository: String, branch: String): ByteArray {
+            val connection = endpoint(repository, branch).openConnection() as HttpURLConnection
             try {
                 connection.connectTimeout = 10_000
                 connection.readTimeout = 10_000

@@ -7,9 +7,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
+import android.view.Gravity
 import android.view.View
-import android.widget.CheckBox
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
@@ -21,8 +26,6 @@ internal class SelfUpdater(
     private val toast: (String) -> Unit,
     private val notice: (String, String) -> Unit
 ) {
-    private val ink = Color.rgb(34, 47, 39)
-    private val muted = Color.rgb(111, 121, 112)
     private val worker = Executors.newSingleThreadExecutor()
     private val dialog by lazy { AppUpdateDialog(activity, saveDraft) }
     private var checking = false
@@ -63,19 +66,21 @@ internal class SelfUpdater(
             )
             return
         }
+        if (BuildConfig.RELEASE_CHANNEL == ReleaseFeed.NIGHTLY) showNightlySettings(updates)
+        else showStableSettings(updates)
+    }
+
+    /** Stable channel: daily checks for full releases, plus the way to the separate Nightly app. */
+    private fun showStableSettings(updates: UpdateNotifications) {
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
         }
-        add(panel, label("Check for new versions about once a day. Updates download in RunLocal. Android may ask you to allow or confirm installation.", 14f, ink))
-        add(panel, CheckBox(activity).apply {
-            text = "Include release candidates (experimental)"
-            setTextColor(ink)
-            minHeight = dp(48)
-            isChecked = updates.includePrereleases
-            setOnCheckedChangeListener { _, checked -> updates.includePrereleases = checked }
-        }, top = 12)
-        add(panel, label("Off: stable releases only. On: stable releases and development candidates such as rc7.", 12f, muted), top = 4)
+        add(panel, body("You are on the Stable channel. RunLocal checks about once a day and downloads updates inside the app. Android may ask you to allow or confirm installation.", Palette.ink))
+        add(panel, body("RunLocal Nightly is a separate experimental app with the newest features and models. It installs side by side; this app and its chats stay untouched.", Palette.muted, 12f), top = 12)
+        add(panel, action("Get RunLocal Nightly  ↗", Palette.accent, Palette.pale) {
+            open("https://github.com/${BuildConfig.RELEASE_REPOSITORY}/releases")
+        }, top = 10)
         AlertDialog.Builder(activity).setTitle("App updates")
             .setView(panel)
             .setPositiveButton("Check now") { _, _ -> check(true) }
@@ -88,6 +93,44 @@ internal class SelfUpdater(
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    /** Nightly channel: frost panel over a snowfall backdrop, so the channel is unmistakable. */
+    private fun showNightlySettings(updates: UpdateNotifications) {
+        val sky = Color.rgb(13, 22, 36)
+        val frost = Color.rgb(228, 237, 248)
+        val frostMuted = Color.rgb(150, 169, 193)
+        val frostAccent = Color.rgb(134, 183, 234)
+        val night = Color.rgb(22, 36, 56)
+        val dialog = android.app.Dialog(activity)
+        val frame = FrameLayout(activity).apply { setBackgroundColor(sky) }
+        frame.addView(SnowfallView(activity), FrameLayout.LayoutParams(-1, -1))
+        val panel = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(16)) }
+        frame.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        add(panel, TextView(activity).apply {
+            text = "RunLocal Nightly"; textSize = 20f; setTextColor(frost)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        })
+        add(panel, body("You are on the Nightly channel. Experimental builds arrive about once a day and download inside the app.", frost), top = 10)
+        add(panel, body("Nightly carries the newest features and models with minimal testing. Stable RunLocal stays installed side by side.", frostMuted, 12f), top = 8)
+        add(panel, action("Check for nightly updates", frostAccent, night) { dialog.dismiss(); check(true) }, top = 14)
+        add(panel, action(if (updates.enabled) "Disable automatic checks" else "Enable automatic checks", frostAccent, night) {
+            updates.enabled = !updates.enabled
+            if (updates.enabled) {
+                requestNotificationPermission()
+                dialog.dismiss()
+                check(true)
+            }
+        }, top = 8)
+        add(panel, action("RunLocal Stable on GitHub  ↗", frostAccent, night) {
+            dialog.dismiss()
+            open("https://github.com/${BuildConfig.RELEASE_REPOSITORY}/releases")
+        }, top = 8)
+        add(panel, action("Close", frostAccent, night) { dialog.dismiss() }, top = 8)
+        dialog.setContentView(frame)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
+        dialog.window?.setLayout((activity.resources.displayMetrics.widthPixels * .88f).toInt().coerceAtMost(dp(360)), -2)
     }
 
     private fun requestNotificationPermission() {
@@ -110,7 +153,6 @@ internal class SelfUpdater(
                 checking = false
                 if (destroyed) return@runOnUiThread
                 result.onSuccess { update ->
-                    if (update?.prerelease == true && !updates.includePrereleases) return@onSuccess
                     if (update == null) {
                         if (manual) toast("No newer release is available for your update channel.")
                     } else {
@@ -124,12 +166,24 @@ internal class SelfUpdater(
         }
     }
 
+    private fun open(url: String) {
+        runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { toast("Could not open the link.") }
+    }
+
     private fun dp(value: Int) = (value * activity.resources.displayMetrics.density).toInt()
 
-    private fun label(value: String, size: Float, color: Int) = TextView(activity).apply {
-        text = value
-        textSize = size
-        setTextColor(color)
+    private fun body(value: String, color: Int, size: Float = 14f) = TextView(activity).apply {
+        text = value; textSize = size; setTextColor(color); setLineSpacing(dp(3).toFloat(), 1f)
+    }
+
+    private fun action(label: String, tint: Int, background: Int, run: () -> Unit) = TextView(activity).apply {
+        text = label; textSize = 14f; setTextColor(tint)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        gravity = Gravity.CENTER; minHeight = dp(50); setPadding(dp(14), dp(12), dp(14), dp(12))
+        this.background = GradientDrawable().apply { setColor(background); cornerRadius = dp(15).toFloat() }
+        isClickable = true; isFocusable = true
+        setOnClickListener { run() }
     }
 
     private fun add(parent: LinearLayout, view: View, top: Int = 0) {

@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <permission android:name="app.pocket.local.INTERNAL_UPDATES" android:protectionLevel="signature" />
-    <uses-permission android:name="app.pocket.local.INTERNAL_UPDATES" />
+    <permission android:name="${applicationId}.INTERNAL_UPDATES" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.INTERNAL_UPDATES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -17,7 +17,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
-    <application android:label="RunLocal" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="true" android:usesCleartextTraffic="false">
+    <application android:label="${appLabel}" android:icon="${appIcon}" android:roundIcon="${appIcon}" android:theme="${appTheme}" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="true" android:usesCleartextTraffic="false">
         <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <service android:name=".UpdateCheckService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />

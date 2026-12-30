@@ -25,6 +25,15 @@ def certificate(apk, build_tools):
     return signers[0]
 
 
+def expected_identity(channel):
+    """Package name, launcher label, and APK filename prefix for one release channel."""
+    if channel == "stable":
+        return ("app.pocket.local", "RunLocal", "runlocal")
+    if channel == "nightly":
+        return ("app.pocket.local.nightly", "RunLocal Nightly", "runlocal-nightly")
+    raise ValueError("channel must be 'stable' or 'nightly'")
+
+
 def verify_update_permissions(badging):
     permissions = set(re.findall(r"^uses-permission: name='([^']+)'", badging, re.MULTILINE))
     if "android.permission.ACCESS_NETWORK_STATE" not in permissions:
@@ -69,7 +78,7 @@ def python_native_libraries(archive):
     return libraries
 
 
-def verify_apk(apk, build_tools, previous=None):
+def verify_apk(apk, build_tools, previous=None, channel="stable"):
     manifest = checked([build_tools / "aapt2", "dump", "xmltree", apk, "--file", "AndroidManifest.xml"])
     for attribute in ("testOnly", "isSplitRequired"):
         for line in manifest.splitlines():
@@ -80,7 +89,8 @@ def verify_apk(apk, build_tools, previous=None):
         raise ValueError("This is a split APK, not a standalone app.")
     badging = checked([build_tools / "aapt2", "dump", "badging", apk])
     package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.MULTILINE)
-    if not package or package[1] != "app.pocket.local" or "application-label:'RunLocal'" not in badging:
+    package_name, label, prefix = expected_identity(channel)
+    if not package or package[1] != package_name or f"application-label:'{label}'" not in badging:
         raise ValueError("Unexpected app identity or label.")
     verify_update_permissions(badging)
     if "native-code: 'arm64-v8a'" not in badging:
@@ -110,16 +120,19 @@ def main():
     parser.add_argument("--build-tools", type=Path, default=sdk / "build-tools/36.0.0")
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--channel", choices=("stable", "nightly"), default="stable")
     args = parser.parse_args()
-    report = verify_apk(args.apk, args.build_tools, args.previous)
+    report = verify_apk(args.apk, args.build_tools, args.previous, args.channel)
     if args.output_dir:
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        filename = f"runlocal-{report['versionName']}-arm64.apk"
-        for name in (filename, "runlocal-android-arm64.apk", "pocket-android-arm64.apk"):
+        prefix = expected_identity(args.channel)[2]
+        filename = f"{prefix}-{report['versionName']}-arm64.apk"
+        names = (filename,) if args.channel == "nightly" else (filename, "runlocal-android-arm64.apk", "pocket-android-arm64.apk")
+        for name in names:
             target = args.output_dir / name
             if target.resolve() != args.apk.resolve():
                 shutil.copy2(args.apk, target)
-        (args.output_dir / "SHA256SUMS").write_text("".join(f"{report['sha256']}  {name}\n" for name in (filename, "runlocal-android-arm64.apk", "pocket-android-arm64.apk")))
+        (args.output_dir / "SHA256SUMS").write_text("".join(f"{report['sha256']}  {name}\n" for name in names))
         (args.output_dir / "INSTALLATION-CHECKS.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))
 

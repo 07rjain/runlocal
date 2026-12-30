@@ -1,3 +1,5 @@
+import java.time.LocalDate
+
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // Use our own ABI selector. Android Studio's injected ABI property marks APKs testOnly.
@@ -9,9 +11,19 @@ require(runlocalAbis.isNotEmpty() && runlocalAbis.all { it in listOf("arm64-v8a"
 
 val distribution = providers.gradleProperty("runlocal.distribution").orElse("github").get()
 require(distribution in listOf("github", "play")) { "runlocal.distribution must be 'github' or 'play'" }
+// Release channel: stable keeps app.pocket.local; nightly builds the side-by-side experimental app.
+val channel = providers.gradleProperty("runlocal.channel").orElse("stable").get()
+require(channel in listOf("stable", "nightly")) { "runlocal.channel must be 'stable' or 'nightly'" }
 val releaseRepository = providers.gradleProperty("runlocal.repository").orElse("07rjain/runlocal").get()
 val reportEndpoint = providers.gradleProperty("runlocal.reportEndpoint").orElse("https://runlocal-android.vercel.app/api/report").get()
 val selfUpdatesEnabled = distribution != "play"
+// Nightly versions are dated (name 2026.12.19, code YYMMDDNN) so codes never regress; stable counts up.
+val buildDate = LocalDate.now()
+val defaultVersionName = if (channel == "nightly") "%04d.%02d.%02d".format(buildDate.year, buildDate.monthValue, buildDate.dayOfMonth) else "1.2.0"
+val defaultVersionCode = if (channel == "nightly") "%02d%02d%02d01".format(buildDate.year % 100, buildDate.monthValue, buildDate.dayOfMonth).toInt() else 25
+val appVersionName = providers.gradleProperty("runlocal.versionName").orElse(defaultVersionName).get()
+val appVersionCode = providers.gradleProperty("runlocal.versionCode").orElse(defaultVersionCode.toString()).get().toInt()
+require(appVersionCode in 1..2_147_483_646) { "runlocal.versionCode must be a positive 31-bit integer" }
 require(releaseRepository.isEmpty() || Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(releaseRepository))
 require(reportEndpoint.isEmpty() || reportEndpoint.startsWith("https://")) { "runlocal.reportEndpoint must be empty or https://" }
 val signingPath = providers.environmentVariable("RUNLOCAL_KEYSTORE").orNull
@@ -23,14 +35,20 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "app.pocket.local"
+        if (channel == "nightly") applicationIdSuffix = ".nightly"
         minSdk = 31
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.1.1"
+        versionCode = appVersionCode
+        versionName = appVersionName
         ndk { abiFilters += runlocalAbis }
+        manifestPlaceholders["appLabel"] = if (channel == "nightly") "RunLocal Nightly" else "RunLocal"
+        manifestPlaceholders["appIcon"] = if (channel == "nightly") "@mipmap/ic_launcher_nightly" else "@mipmap/ic_launcher"
+        manifestPlaceholders["appTheme"] = if (channel == "nightly") "@style/AppThemeNightly" else "@style/AppTheme"
         buildConfigField("String", "RELEASE_REPOSITORY", "\"$releaseRepository\"")
         buildConfigField("String", "REPORT_ENDPOINT", "\"$reportEndpoint\"")
         buildConfigField("boolean", "SELF_UPDATES_ENABLED", selfUpdatesEnabled.toString())
+        buildConfigField("String", "RELEASE_CHANNEL", "\"$channel\"")
+        buildConfigField("String", "RELEASE_BRANCH", "\"${if (channel == "nightly") "nightly" else "main"}\"")
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
@@ -68,6 +86,10 @@ android {
         )
     }
     sourceSets["main"].jniLibs.srcDir(blueOutput.map { it.dir("jni") })
+    if (channel == "nightly") {
+        // Nightly-only launcher resources use their own names; nothing here overrides stable resources.
+        sourceSets["main"].res.srcDir("src/nightly/res")
+    }
     if (distribution == "play") {
         // Play builds use the lean Play manifest (no self-install/boot permissions) and the no-op SelfUpdater stub.
         sourceSets["main"].manifest.srcFile("src/play/AndroidManifest.xml")

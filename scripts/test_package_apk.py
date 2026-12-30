@@ -4,7 +4,7 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from package_apk import verify_update_permissions, python_native_libraries
+from package_apk import expected_identity, verify_update_permissions, python_native_libraries
 
 
 class UpdatePermissionTest(unittest.TestCase):
@@ -81,3 +81,11 @@ class PlayManifestSyncTest(unittest.TestCase):
         play_text = (root / 'app/src/play/AndroidManifest.xml').read_text(encoding='utf-8')
         for forbidden in ('REQUEST_INSTALL_PACKAGES', 'UPDATE_PACKAGES_WITHOUT_USER_ACTION', 'RECEIVE_BOOT_COMPLETED', 'UpdateCheckService'):
             self.assertNotIn(forbidden, play_text)
+
+
+class ChannelIdentityTest(unittest.TestCase):
+    def test_stable_and_nightly_have_distinct_identities(self):
+        self.assertEqual(expected_identity('stable'), ('app.pocket.local', 'RunLocal', 'runlocal'))
+        self.assertEqual(expected_identity('nightly'), ('app.pocket.local.nightly', 'RunLocal Nightly', 'runlocal-nightly'))
+        with self.assertRaises(ValueError):
+            expected_identity('beta')

@@ -84,7 +84,7 @@ class OcrActivity : Activity() {
         return TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(0xff222f27.toInt())
+            setTextColor(Palette.ink)
             setPadding(0, dp(5), 0, dp(8))
             if (bold) setTypeface(typeface, Typeface.BOLD)
             content.addView(this)
