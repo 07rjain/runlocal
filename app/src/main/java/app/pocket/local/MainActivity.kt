@@ -826,8 +826,9 @@ class MainActivity : Activity() {
                 val id = modelKey.removePrefix("speech:").substringBefore(':')
                 speechModels.recipes().firstOrNull { it.id == id }?.backend
             }
-            modelKey.startsWith("ocr:") && modelKey != RecognitionMode.MIRAGE_KEY -> {
-                val id = modelKey.removePrefix("ocr:")
+            modelKey.startsWith("transcription:") ||
+                (modelKey.startsWith("ocr:") && modelKey != RecognitionMode.MIRAGE_KEY) -> {
+                val id = modelKey.substringAfter(':')
                 speechModels.recipes().firstOrNull { it.id == id }?.backend
             }
             else -> null

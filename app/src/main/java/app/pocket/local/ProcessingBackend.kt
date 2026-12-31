@@ -30,7 +30,11 @@ fun processorSupportFor(modelKey: String, isGguf: Boolean = false, speechBackend
         RecipeAdapter.KOKORO.backend, RecipeAdapter.PIPER.backend -> ProcessorSupport(true, "Android NNAPI GPU/NPU (sherpa-onnx)")
         else -> ProcessorSupport(false, "", "This voice runtime uses CPU processing.")
     }
-    modelKey.startsWith("transcription:") -> ProcessorSupport(true, "Android NNAPI GPU/NPU (sherpa-onnx)")
+    modelKey.startsWith("transcription:") -> when (speechBackend) {
+        RecipeAdapter.COHERE.backend, RecipeAdapter.TINY_ASR.backend ->
+            ProcessorSupport(false, "", "This transcription adapter currently supports CPU only.")
+        else -> ProcessorSupport(true, "Android NNAPI GPU/NPU (sherpa-onnx)")
+    }
     modelKey.startsWith("world:") -> ProcessorSupport(true, "Android NNAPI GPU/NPU (ONNX Runtime)")
     modelKey == RecognitionMode.MIRAGE_KEY -> ProcessorSupport(false, "", "Cactus Mirage uses a prebuilt CPU-only ARM64 library.")
     modelKey.startsWith("ocr:") -> when (speechBackend) {

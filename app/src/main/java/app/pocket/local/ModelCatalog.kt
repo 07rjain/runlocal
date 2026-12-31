@@ -88,7 +88,7 @@ internal object ModelCatalog {
                 val title = entry.string("title", 80)
                 val spec = recipe.read(id, title, entry.string("license", 120), entry)
                 val processor = when (recipe) {
-                    RecipeAdapter.TESSERACT, RecipeAdapter.WOOF -> "CPU"
+                    RecipeAdapter.TESSERACT, RecipeAdapter.WOOF, RecipeAdapter.TINY_ASR, RecipeAdapter.COHERE -> "CPU"
                     RecipeAdapter.LITERT_OCR -> "CPU or GPU (LiteRT-LM)"
                     else -> "CPU or GPU (NNAPI)"
                 }

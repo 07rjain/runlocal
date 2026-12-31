@@ -254,6 +254,79 @@
       }
     },
     {
+      "id": "tinyasr-en",
+      "runtime": "builtin",
+      "adapter": "sherpa-tinyasr-v1",
+      "title": "Telegram TinyASR English",
+      "summary": "Transcribe English WAV recordings offline. Compact INT8 export.",
+      "license": "GPL-3.0 (ONNX export)",
+      "language": "en",
+      "experimental": true,
+      "files": {
+        "decoder": {
+          "repo": "csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8",
+          "revision": "d079d620f5c1f6db93c3e68cff24e9fdc3a29553",
+          "path": "decoder.int8.onnx",
+          "bytes": 2132870,
+          "sha256": "38e6f0c5732a846c1063dd127b2357603693d92200f2fc1bc5a94097ae793ef4"
+        },
+        "encoder": {
+          "repo": "csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8",
+          "revision": "d079d620f5c1f6db93c3e68cff24e9fdc3a29553",
+          "path": "encoder.int8.onnx",
+          "bytes": 63834395,
+          "sha256": "b946b825b0f9d5df78d87ce4ffb67707638c268f7ab1934c7f5d8a56d57e6025"
+        },
+        "joiner": {
+          "repo": "csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8",
+          "revision": "d079d620f5c1f6db93c3e68cff24e9fdc3a29553",
+          "path": "joiner.int8.onnx",
+          "bytes": 2693519,
+          "sha256": "a06e5673e0348647afc8b6fdd3e892bdfa5522f6fc9e36f22dbb7c3b4ee56ce9"
+        },
+        "tokens": {
+          "repo": "csukuangfj/sherpa-onnx-tiny-asr-zipformer-en-int8",
+          "revision": "d079d620f5c1f6db93c3e68cff24e9fdc3a29553",
+          "path": "tokens.txt",
+          "bytes": 43879,
+          "sha256": "b3dccad9f3e6f492c76e189dd3d01086126e47ad5d41537ba2c12e6c73243630"
+        }
+      }
+    },
+    {
+      "id": "cohere-transcribe-2-nano",
+      "runtime": "builtin",
+      "adapter": "sherpa-cohere-v2",
+      "title": "Cohere Transcribe 2 Nano",
+      "summary": "Detect the spoken language and transcribe WAV recordings in 14 languages, including English. Hindi is unsupported.",
+      "license": "Apache 2.0",
+      "language": "auto",
+      "experimental": true,
+      "files": {
+        "decoder": {
+          "repo": "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+          "revision": "e8087fbfca7657daa7b26e19b91f4c4ce4f366ac",
+          "path": "cohere-decoder.int8.onnx",
+          "bytes": 199935724,
+          "sha256": "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706"
+        },
+        "encoder": {
+          "repo": "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+          "revision": "e8087fbfca7657daa7b26e19b91f4c4ce4f366ac",
+          "path": "cohere-encoder.int8.onnx",
+          "bytes": 754558826,
+          "sha256": "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104"
+        },
+        "tokens": {
+          "repo": "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+          "revision": "e8087fbfca7657daa7b26e19b91f4c4ce4f366ac",
+          "path": "tokens.txt",
+          "bytes": 207432,
+          "sha256": "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899"
+        }
+      }
+    },
+    {
       "id": "zipformer-small-en",
       "runtime": "builtin",
       "adapter": "sherpa-zipformer-v1",

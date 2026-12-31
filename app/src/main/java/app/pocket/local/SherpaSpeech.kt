@@ -1,5 +1,6 @@
 package app.pocket.local
 
+import com.k2fsa.sherpa.onnx.OfflineCohereTranscribeModelConfig
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
@@ -82,6 +83,45 @@ internal class SherpaTtsBackend(private val store: SpeechModelStore) : SpeechBac
     }
 }
 
+internal fun transcriptionConfig(spec: SpeechModelSpec, directory: File, backend: ProcessingBackend): OfflineModelConfig {
+    require(backend == ProcessingBackend.CPU || processorSupportFor("transcription:${spec.id}",
+        speechBackend = spec.backend).supportsGpu) { "This transcription model requires CPU." }
+    fun path(name: String) = File(directory, name).absolutePath
+    val model = OfflineModelConfig(
+        tokens = path("tokens.txt"),
+        numThreads = optimalCpuThreads(min = 2, max = 4),
+        provider = sherpaProvider(backend)
+    )
+    when (RecipeAdapter.forBackend(spec.backend)) {
+        RecipeAdapter.WHISPER -> model.whisper = OfflineWhisperModelConfig(
+            encoder = path("encoder.onnx"), decoder = path("decoder.onnx"),
+            language = spec.language.ifBlank { "en" })
+        RecipeAdapter.COHERE -> model.cohereTranscribe = OfflineCohereTranscribeModelConfig(
+            encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), language = spec.language)
+        RecipeAdapter.ZIPFORMER, RecipeAdapter.TINY_ASR -> model.transducer = OfflineTransducerModelConfig(
+            encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx"))
+        else -> error("Unsupported transcription recipe.")
+    }
+    return model
+}
+
+// Keep each Cohere decode below its 35-second speech window. Prefer a quiet
+// 40 ms boundary near 30 seconds and keep at least a second for the final part.
+internal fun cohereSegments(samples: FloatArray, rate: Int): Sequence<FloatArray> = sequence {
+    var start = 0
+    val window = rate / 25
+    while (samples.size - start > 32 * rate) {
+        val cut = (start + 27 * rate..start + 30 * rate step window).minBy { pos ->
+            var energy = 0f
+            for (i in pos until pos + window) energy += samples[i] * samples[i]
+            energy
+        } + window / 2
+        yield(samples.copyOfRange(start, cut))
+        start = cut
+    }
+    yield(if (start == 0) samples else samples.copyOfRange(start, samples.size))
+}
+
 internal class SherpaRecognizerCache : AutoCloseable {
     private var cachedKey: String? = null
     private var cachedEngine: OfflineRecognizer? = null
@@ -100,33 +140,31 @@ internal class SherpaRecognizerCache : AutoCloseable {
         val key = "${spec.id}:${spec.revision}:${backend.name}"
         val engine = cachedEngine?.takeIf { cachedKey == key } ?: run {
             close()
-            fun path(name: String) = File(directory, name).absolutePath
-            val model = OfflineModelConfig(
-                tokens = path("tokens.txt"),
-                numThreads = optimalCpuThreads(min = 2, max = 4),
-                provider = sherpaProvider(backend)
-            )
-            when (RecipeAdapter.forBackend(spec.backend)) {
-                RecipeAdapter.WHISPER -> model.whisper = OfflineWhisperModelConfig(
-                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"),
-                    language = spec.language.ifBlank { "en" })
-                RecipeAdapter.ZIPFORMER -> model.transducer = OfflineTransducerModelConfig(
-                    encoder = path("encoder.onnx"), decoder = path("decoder.onnx"), joiner = path("joiner.onnx"))
-                else -> error("Unsupported transcription recipe.")
-            }
+            val model = transcriptionConfig(spec, directory, backend)
             OfflineRecognizer(config = OfflineRecognizerConfig(modelConfig = model)).also {
                 cachedKey = key
                 cachedEngine = it
             }
         }
-        val stream = engine.createStream()
         return try {
-            stream.acceptWaveform(samples, rate)
-            engine.decode(stream)
-            if (cancelled()) throw CancellationException()
-            engine.getResult(stream).text.trim()
-        } finally {
-            stream.release()
+            val parts = if (RecipeAdapter.forBackend(spec.backend) == RecipeAdapter.COHERE) {
+                cohereSegments(samples, rate)
+            } else sequenceOf(samples)
+            parts.map { part ->
+                if (cancelled()) throw CancellationException()
+                val stream = engine.createStream()
+                try {
+                    stream.acceptWaveform(part, rate)
+                    engine.decode(stream)
+                    if (cancelled()) throw CancellationException()
+                    engine.getResult(stream).text.trim()
+                } finally {
+                    stream.release()
+                }
+            }.filter { it.isNotBlank() }.joinToString(" ")
+        } catch (error: Exception) {
+            close()
+            throw error
         }
     }
 

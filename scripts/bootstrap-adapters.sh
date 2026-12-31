@@ -15,8 +15,27 @@ download() {
 }
 
 mkdir -p "$root/third_party/android-adapters"
-download 'https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar' \
-    4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50 "$root/third_party/android-adapters/sherpa.aar"
+deps="$root/third_party/android-adapters"
+read -r sherpa_rev sherpa_sha < <(awk '$1=="sherpa-onnx-android" {print $2,$3}' "$root/native-deps.lock")
+read -r ort_rev ort_sha < <(awk '$1=="onnxruntime-android" {print $2,$3}' "$root/native-deps.lock")
+if [[ ! -f "$deps/sherpa/.runlocal-revision" || $(cat "$deps/sherpa/.runlocal-revision") != "$sherpa_rev" ]]; then
+    download "https://codeload.github.com/k2-fsa/sherpa-onnx/tar.gz/$sherpa_rev" "$sherpa_sha" "$scratch/sherpa.tar.gz"
+    mkdir "$scratch/sherpa"
+    tar xzf "$scratch/sherpa.tar.gz" --strip-components=1 -C "$scratch/sherpa"
+    echo "$sherpa_rev" > "$scratch/sherpa/.runlocal-revision"
+    if [[ -e "$deps/sherpa" ]]; then echo "Move the existing sherpa source aside first." >&2; exit 1; fi
+    mv "$scratch/sherpa" "$deps/sherpa"
+fi
+if [[ ! -f "$deps/ort/.runlocal-revision" || $(cat "$deps/ort/.runlocal-revision") != "$ort_rev" ]]; then
+    download "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v$ort_rev/onnxruntime-android-$ort_rev.zip" "$ort_sha" "$scratch/ort.zip"
+    unzip -q "$scratch/ort.zip" -d "$scratch/ort"
+    ort="$scratch/ort"
+    if [[ -d "$ort/onnxruntime-android-$ort_rev" ]]; then ort="$ort/onnxruntime-android-$ort_rev"; fi
+    test -f "$ort/headers/onnxruntime_c_api.h"
+    echo "$ort_rev" > "$ort/.runlocal-revision"
+    if [[ -e "$deps/ort" ]]; then echo "Move the existing ort directory aside first." >&2; exit 1; fi
+    mv "$ort" "$deps/ort"
+fi
 download 'https://jitpack.io/com/github/adaptech-cz/tesseract4android/tesseract4android/4.9.0/tesseract4android-4.9.0.aar' \
     bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a "$root/third_party/android-adapters/tesseract.aar"
 

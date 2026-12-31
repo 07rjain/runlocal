@@ -2,7 +2,8 @@ stable-diffusion.cpp https://github.com/leejet/stable-diffusion.cpp 290148d2e31c
 ggml https://github.com/leejet/ggml d49c49e1dd361ba3c0a77c90b5b1404b83969aa8
 android-ndk 28.2.13676358
 llama.cpp https://github.com/ggml-org/llama.cpp 0cac1220e35a25fcfbe58e115ee2282a2de76142
-sherpa-onnx-android 2.0.3 4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50
+sherpa-onnx-android 8af2b17192c6b4b39eb69d047904b4888415f0bc e33d39f0e2a8309924d24f27b62ed84767fc9c41d06791dd57feaf7cbaf205e8
+onnxruntime-android 1.32.0 e251f0ef368717ddf1f12da0bd8b9e175edb07ec96eea7a6cbc21c3d29547989
 tesseract4android 4.9.0 bce5d6413a1a5ae3d7240033fbbc851ba3217d0a08d9769400e17a077f42cb2a
 polyg2p https://github.com/maxmelichov/polyg2p cbb613499adcda2d3039861c7d347c902e60fbd0
 cmake 3.22.1

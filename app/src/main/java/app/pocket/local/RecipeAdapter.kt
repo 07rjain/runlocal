@@ -28,6 +28,10 @@ internal enum class RecipeAdapter(
         "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "tokens" to "tokens.txt")),
     ZIPFORMER("sherpa-zipformer-v1", "sherpa-zipformer-v1", ModelTask.DICTATE, 512, mapOf(
         "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "joiner" to "joiner.onnx", "tokens" to "tokens.txt")),
+    TINY_ASR("sherpa-tinyasr-v1", "sherpa-tinyasr-v1", ModelTask.DICTATE, 512, mapOf(
+        "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "joiner" to "joiner.onnx", "tokens" to "tokens.txt")),
+    COHERE("sherpa-cohere-v2", "sherpa-cohere-v2", ModelTask.DICTATE, 2560, mapOf(
+        "encoder" to "encoder.onnx", "decoder" to "decoder.onnx", "tokens" to "tokens.txt")),
     TESSERACT("tesseract-lstm-v1", "tesseract-lstm-v1", ModelTask.OCR, 256, mapOf("language" to ".traineddata")),
     LITERT_OCR("litert-ocr-v1", "litert-ocr-v1", ModelTask.OCR, 1536, mapOf("model" to "model.litertlm")),
     TINYREALM("tinyrealm-v1", WorldModelCatalog.TINYREALM_BACKEND, ModelTask.WORLD, 768, mapOf(
@@ -93,7 +97,18 @@ internal enum class RecipeAdapter(
             BLUE -> require(voiceIds.size == 1 && voiceIds.single().matches(Regex("[a-z0-9-]+")) && spec.language == "en")
             else -> require(voiceIds.isEmpty()) { "$key does not use voices." }
         }
-        if (this != TESSERACT) require(spec.language.matches(Regex("[a-z]{0,3}")))
+        when (this) {
+            COHERE -> require(spec.language in setOf("auto", "ar", "de", "el", "en", "es", "fr", "it",
+                "ja", "ko", "nl", "pl", "pt", "vi", "zh")) { "Unsupported Cohere transcription language." }
+            TINY_ASR -> require(spec.language.matches(Regex("[a-z]{2,3}")))
+            TESSERACT -> Unit // Validated with the language pack path above.
+            else -> require(spec.language.matches(Regex("[a-z]{0,3}")))
+        }
+        if (this == COHERE || this == TINY_ASR) {
+            require(spec.files.map { it.repo to it.revision }.distinct().size == 1) {
+                "All $key components must come from the same export revision."
+            }
+        }
     }
 
     companion object {

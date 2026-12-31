@@ -25,7 +25,14 @@ Edit [model-catalog.json on GitHub](https://github.com/07rjain/runlocal/blob/mai
 | `tesseract-lstm-v1` | One Tesseract 4/5 LSTM `language` traineddata file. Set its matching language code, such as `eng` or `hin`. |
 | `litert-ocr-v1` | One LiteRT-LM vision OCR `model` (`.litertlm`, LiteRT-LM 0.19.1+) such as PaddleOCR-VL 1.6 INT8. Supports CPU or LiteRT-LM GPU and task prompts (`OCR:`, `Table Recognition:`, `Formula Recognition:`, `Chart Recognition:`, `Seal Recognition:`). |
 
-Whisper and Zipformer use **Chat → ＋ → Transcribe an audio file** for mono 16-bit PCM WAV files up to two minutes. Android dictation remains available from the microphone.
+Stable 1.3.0 adds two CPU-only transcription adapters.
+
+- `sherpa-tinyasr-v1` takes one matched Sherpa TinyASR export with `encoder`, `decoder`, `joiner` ONNX files and `tokens` TXT. Set the two- or three-letter pack language. The English listing uses a GPL-3.0 conversion published by csukuangfj. Original Telegram .tzf.gz packs require a different runtime.
+- `sherpa-cohere-v2` takes a Sherpa Transcribe 2 export with `encoder` and `decoder` ONNX files and `tokens` TXT. Use `auto` or ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh. Version 1 exports cannot detect the language.
+
+Pin every component of each listing to one repository and revision. Verify the actual export with the pinned Sherpa build on E2B using `python3 scripts/check_transcription.py /path/to/sherpa-onnx-offline` (Python 3.11+, about 1 GB of downloads). This checks the two reference listings with public clips. Test new listings separately, including on Android before marking them phone-tested.
+
+For Whisper, Zipformer, TinyASR and Cohere, select **Chat → ＋ → Add an audio file** for mono 16-bit PCM WAV files or **Record audio** for a new recording. Both inputs support up to two minutes. Android dictation remains available from the microphone.
 
 The Piper Lessac Medium export produced intelligible English in a Linux smoke test with sherpa-onnx 2.0.3 and its upstream `lexicon-en-us.txt`. A Piper catalog listing needs a public Hugging Face copy of the matching lexicon with verified redistribution terms and a pinned hash. [Lessac Medium export](https://huggingface.co/csukuangfj/vits-piper-en_US-lessac-medium/tree/83f7470750b36549037551ef7007fa3b4b8697e0) · [Upstream lexicon](https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt)
 
@@ -47,3 +54,16 @@ The Piper Lessac Medium export produced intelligible English in a Linux smoke te
 A new execution contract needs its own versioned adapter in an APK. A compatible recipe can update over GitHub.
 
 For a Qwen3 thinking listing, generate its pinned fields as `litert-lm` in step 2, then set `"runtime": "builtin"` and `"adapter": "litert-qwen3-thinking-v1"`. Use the exact thinking export. Verify that a short prompt emits both reasoning and a final answer before publishing the listing. Older builds skip this adapter.
+
+### Testing the speech adapters on E2B
+
+For an opt-in Linux integration test, build the pinned Sherpa JNI library for the host with Java 21 and the matching Linux ONNX Runtime. Keep downloads outside the checkout. The following commands use an installed Sherpa CLI, a fresh fixture directory, and the host JNI library directory. The test reads real WAV files through RunLocal, checks English and French words, and switches back to TinyASR after two Cohere requests.
+
+```bash
+python3 scripts/check_transcription.py "$(command -v sherpa-onnx-offline)" --fixtures /tmp/asr-fixtures
+RUNLOCAL_ASR_FIXTURES=/tmp/asr-fixtures ./gradlew :app:testDebugUnitTest \
+  --tests app.pocket.local.TranscriptionAdaptersTest \
+  -PnativeSmokeDir=/tmp/host/lib -Prunlocal.abis=arm64-v8a --max-workers=2
+```
+
+Include the directory containing the host `libonnxruntime.so` on `LD_LIBRARY_PATH`. The two host checks exercise CPU inference. Verify microphone permissions, on-device downloads, memory use and transcription on Android separately.

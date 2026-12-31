@@ -4,6 +4,15 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+Open **Models → Add model → Transcribe speech** to download Telegram TinyASR English (69 MB) or Cohere Transcribe 2 Nano (955 MB). In **Chat**, tap **＋** and choose **Record audio** or **Add an audio file**. Recordings and mono 16-bit PCM WAV files can be up to two minutes long.
+
+Both models passed CPU inference tests on Linux. Android phone testing is still pending.
+
+- Added experimental Telegram TinyASR English and Cohere Transcribe 2 Nano downloads for offline CPU transcription of recordings and mono PCM WAV files. Cohere detects 14 languages and splits longer recordings near quiet moments.
+- Replaced the Sherpa 2.0.3 AAR with pinned Kotlin and JNI sources plus ONNX Runtime 1.32.0 for the new decoders. Model weights remain optional downloads.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added

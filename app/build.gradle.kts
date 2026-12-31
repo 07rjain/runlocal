@@ -19,14 +19,15 @@ val reportEndpoint = providers.gradleProperty("runlocal.reportEndpoint").orElse(
 val selfUpdatesEnabled = distribution != "play"
 // Nightly versions are dated (name 2026.12.19, code YYMMDDNN) so codes never regress; stable counts up.
 val buildDate = LocalDate.now()
-val defaultVersionName = if (channel == "nightly") "%04d.%02d.%02d".format(buildDate.year, buildDate.monthValue, buildDate.dayOfMonth) else "1.2.0"
-val defaultVersionCode = if (channel == "nightly") "%02d%02d%02d01".format(buildDate.year % 100, buildDate.monthValue, buildDate.dayOfMonth).toInt() else 25
+val defaultVersionName = if (channel == "nightly") "%04d.%02d.%02d".format(buildDate.year, buildDate.monthValue, buildDate.dayOfMonth) else "1.3.0"
+val defaultVersionCode = if (channel == "nightly") "%02d%02d%02d01".format(buildDate.year % 100, buildDate.monthValue, buildDate.dayOfMonth).toInt() else 26
 val appVersionName = providers.gradleProperty("runlocal.versionName").orElse(defaultVersionName).get()
 val appVersionCode = providers.gradleProperty("runlocal.versionCode").orElse(defaultVersionCode.toString()).get().toInt()
 require(appVersionCode in 1..2_147_483_646) { "runlocal.versionCode must be a positive 31-bit integer" }
 require(releaseRepository.isEmpty() || Regex("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}").matches(releaseRepository))
 require(reportEndpoint.isEmpty() || reportEndpoint.startsWith("https://")) { "runlocal.reportEndpoint must be empty or https://" }
 val signingPath = providers.environmentVariable("RUNLOCAL_KEYSTORE").orNull
+val sherpaOutput = layout.buildDirectory.dir("sherpa")
 val blueOutput = layout.buildDirectory.dir("blue-phonemizer")
 
 android {
@@ -85,6 +86,8 @@ android {
             "META-INF/LGPL2.1"
         )
     }
+    sourceSets["main"].java.srcDir("../third_party/android-adapters/sherpa/sherpa-onnx/kotlin-api")
+    sourceSets["main"].jniLibs.srcDir(sherpaOutput.map { it.dir("jni") })
     sourceSets["main"].jniLibs.srcDir(blueOutput.map { it.dir("jni") })
     if (channel == "nightly") {
         // Nightly-only launcher resources use their own names; nothing here overrides stable resources.
@@ -137,13 +140,26 @@ val buildBluePhonemizer by tasks.registering {
         }
     }
 }
-tasks.named("preBuild") { dependsOn(buildBluePhonemizer) }
+val buildSherpa by tasks.registering {
+    inputs.files(rootProject.file("scripts/build-sherpa.sh"), rootProject.file("native-deps.lock"))
+    inputs.property("abis", runlocalAbis)
+    outputs.dir(sherpaOutput.map { it.dir("jni") })
+    doLast {
+        runlocalAbis.forEach { abi ->
+            project.exec {
+                commandLine("bash", rootProject.file("scripts/build-sherpa.sh"), rootProject.projectDir,
+                    android.ndkDirectory, abi, sherpaOutput.get().asFile)
+            }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(buildBluePhonemizer, buildSherpa) }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.19.1")
     implementation(project(":llama-runtime"))
-    implementation(files("../third_party/android-adapters/sherpa.aar", "../third_party/android-adapters/tesseract.aar"))
+    implementation(files("../third_party/android-adapters/tesseract.aar"))
     testImplementation("junit:junit:4.13.2")
 }

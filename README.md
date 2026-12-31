@@ -2,11 +2,11 @@
 
 A small native Android app for chatting with models on your phone. Two tabs: **Chat** and **Models**. No account, analytics, prompt uploads, or cloud inference. Internet is used for requested Hugging Face model setup, the catalog check when browsing for models, and optional daily GitHub release checks. Downloaded models run locally.
 
-**Release: 1.1.1** · Android 12+ · ARM64 phones. Google Play bundle ready for Internal/Closed Testing; full physical-device acceptance across all experimental models remains ongoing. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license.
+**Release: 1.3.0** · Android 12+ · ARM64 phones. Google Play bundle ready for Internal/Closed Testing; full physical-device acceptance across all experimental models remains ongoing. Application code is Apache-2.0. The bundled Woof runtime has a separate non-commercial license.
 
 ## Use it
 
-Install RunLocal from Google Play (once live) or get the signed release assets from [GitHub Releases](https://github.com/07rjain/runlocal/releases). For a local development build, install `dist/runlocal-1.1.1-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
+Install RunLocal from Google Play (once live) or get the signed release assets from [GitHub Releases](https://github.com/07rjain/runlocal/releases). For a local development build, install `dist/runlocal-1.3.0-arm64.apk` after running the build and packaging steps below. Model weights are downloaded separately.
 
 1. **Models** is a single installed-model library with All, Text, Voice, Image, OCR and Transcription filters. **Add model** opens the catalog. Pick a task to see available models, storage and RAM fit estimates, and a download action. The catalog installs verified files directly from Hugging Face. Pasting a model link, importing files and connecting folders are available under **Other ways to add a model**. Downloads can use mobile data and support pause and resume.
 2. Tap the model name at the top of **Chat** to select an installed text, voice, image, OCR, or transcription model. The composer adapts to the selected model. Voice replies can be replayed and generated images can be saved. Each image prompt generates a separate image.
@@ -39,7 +39,7 @@ The catalog checks the public GitHub list when opened and keeps the last valid c
 | Text-to-image | Complete SD 1.x and experimental SDXL Base checkpoints through stable-diffusion.cpp (CPU or OpenCL GPU). |
 | Image-to-image | SD 1.x and experimental SDXL Base with an attached input image (CPU or OpenCL GPU). |
 | MOSS Image SFT | Experimental component pipeline and automatic dependency setup for supported LoRAs. Full phone generation has not been verified. |
-| Speech-to-text | Android on-device microphone dictation and experimental Whisper/Zipformer WAV transcription. |
+| Speech-to-text | Android on-device microphone dictation and experimental recording and WAV transcription with Whisper, Zipformer, TinyASR English and Cohere Transcribe 2 Nano. TinyASR and Cohere use CPU. |
 | Text-to-speech | Android offline voices and experimental Woof, Kitten TTS 2 Pico, BlueV3 English and Kokoro. The APK also includes a Piper adapter for compatible recipes. |
 | OCR | Experimental **PaddleOCR-VL 1.6 (INT8)** via LiteRT-LM 0.19.1 (`litert-ocr-v1`: text, tables, LaTeX formulas, charts, seals), Cactus Mirage on ARM64, and Tesseract LSTM language packs. Use **Add an image** or **Take a photo** from Chat’s **＋** menu. See [Mirage setup and validation](docs/MIRAGE-OCR.md). |
 | World models | Experimental **TinyRealm-45M** interactive 256×256 local world model (`tinyrealm-v1`) under **Models → Add model → Explore a world**. |
@@ -67,7 +67,7 @@ Manual image component assignment and removal are under **Models → Add model �
 
 ## Build and verify
 
-Requirements include Python 3.13, JDK 21+, stable Rust managed with rustup, Android SDK platform 36, NDK 28.2.13676358, CMake 3.22.1, and `ANDROID_HOME` or an untracked `local.properties` with `sdk.dir`. The bootstrap script installs the Rust Android targets. Pinned native revisions are recorded in `native-deps.lock`.
+Requirements include Python 3.13, JDK 21+, stable Rust managed with rustup, Android SDK platform 36, NDK 28.2.13676358, Android SDK CMake 3.22.1, host CMake 3.24+ for Sherpa (set `SHERPA_CMAKE` if outside `/usr/bin`), Ninja, and `ANDROID_HOME` or an untracked `local.properties` with `sdk.dir`. The bootstrap script installs the Rust Android targets. Pinned native revisions are recorded in `native-deps.lock`.
 
 ```sh
 ./scripts/bootstrap-native.sh
