@@ -28,7 +28,7 @@ Read README.md, CHANGELOG.md and V1-READINESS.md before changing release behavio
 - Add an adapter ID for a new inference contract. Include a pinned reference model, runtime and ABI limits, validation tests and offline inference checks. Use existing Chat and Models entry points, serial inference ownership, and the app's privacy guarantees. Preserve existing installed model identities and history.
 - Run catalog validation before editing GitHub `main`. An Android compile or host inference pass supports an experimental listing. Record successful runs on the target phone before claiming phone acceptance.
 
-### Adapter inventory (Stable 1.3.0)
+### Adapter inventory (Stable 1.3.1)
 
 | Task | Catalog contract | Shipped listing or limit |
 | --- | --- | --- |

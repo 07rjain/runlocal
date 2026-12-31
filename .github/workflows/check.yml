@@ -30,6 +30,10 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Pin host CMake for Sherpa JNI
+        run: |
+          echo 'cmake==3.28.3 --hash=sha256:d3bc42bf54ea3d64e5d81eb31275076817507cf4a6aa07a49ffc01985cae1f09' | python3 -m pip install --only-binary=:all: --require-hashes --no-deps -r /dev/stdin
+          echo "SHERPA_CMAKE=$(python3 -c 'import cmake; print(cmake.CMAKE_BIN_DIR)')/cmake" >> "$GITHUB_ENV"
       - run: echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
       - run: ./scripts/bootstrap-native.sh
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:lintDebug -Prunlocal.abis=arm64-v8a --max-workers=2

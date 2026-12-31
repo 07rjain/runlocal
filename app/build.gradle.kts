@@ -19,8 +19,8 @@ val reportEndpoint = providers.gradleProperty("runlocal.reportEndpoint").orElse(
 val selfUpdatesEnabled = distribution != "play"
 // Nightly versions are dated (name 2026.12.19, code YYMMDDNN) so codes never regress; stable counts up.
 val buildDate = LocalDate.now()
-val defaultVersionName = if (channel == "nightly") "%04d.%02d.%02d".format(buildDate.year, buildDate.monthValue, buildDate.dayOfMonth) else "1.3.0"
-val defaultVersionCode = if (channel == "nightly") "%02d%02d%02d01".format(buildDate.year % 100, buildDate.monthValue, buildDate.dayOfMonth).toInt() else 26
+val defaultVersionName = if (channel == "nightly") "%04d.%02d.%02d".format(buildDate.year, buildDate.monthValue, buildDate.dayOfMonth) else "1.3.1"
+val defaultVersionCode = if (channel == "nightly") "%02d%02d%02d01".format(buildDate.year % 100, buildDate.monthValue, buildDate.dayOfMonth).toInt() else 27
 val appVersionName = providers.gradleProperty("runlocal.versionName").orElse(defaultVersionName).get()
 val appVersionCode = providers.gradleProperty("runlocal.versionCode").orElse(defaultVersionCode.toString()).get().toInt()
 require(appVersionCode in 1..2_147_483_646) { "runlocal.versionCode must be a positive 31-bit integer" }

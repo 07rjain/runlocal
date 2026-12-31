@@ -4,7 +4,7 @@ Versions are ordered newest first. Earlier entries reconstruct the local develop
 
 ## [Unreleased]
 
-## [1.3.0] - 2026-12-31
+## [1.3.1] - 2026-12-31
 
 Open **Models → Add model → Transcribe speech** to download Telegram TinyASR English (69 MB) or Cohere Transcribe 2 Nano (955 MB). In **Chat**, tap **＋** and choose **Record audio** or **Add an audio file**. Recordings and mono 16-bit PCM WAV files can be up to two minutes long.
 

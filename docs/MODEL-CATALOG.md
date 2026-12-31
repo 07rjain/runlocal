@@ -25,7 +25,7 @@ Edit [model-catalog.json on GitHub](https://github.com/07rjain/runlocal/blob/mai
 | `tesseract-lstm-v1` | One Tesseract 4/5 LSTM `language` traineddata file. Set its matching language code, such as `eng` or `hin`. |
 | `litert-ocr-v1` | One LiteRT-LM vision OCR `model` (`.litertlm`, LiteRT-LM 0.19.1+) such as PaddleOCR-VL 1.6 INT8. Supports CPU or LiteRT-LM GPU and task prompts (`OCR:`, `Table Recognition:`, `Formula Recognition:`, `Chart Recognition:`, `Seal Recognition:`). |
 
-Stable 1.3.0 adds two CPU-only transcription adapters.
+Stable 1.3.1 adds two CPU-only transcription adapters.
 
 - `sherpa-tinyasr-v1` takes one matched Sherpa TinyASR export with `encoder`, `decoder`, `joiner` ONNX files and `tokens` TXT. Set the two- or three-letter pack language. The English listing uses a GPL-3.0 conversion published by csukuangfj. Original Telegram .tzf.gz packs require a different runtime.
 - `sherpa-cohere-v2` takes a Sherpa Transcribe 2 export with `encoder` and `decoder` ONNX files and `tokens` TXT. Use `auto` or ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh. Version 1 exports cannot detect the language.
